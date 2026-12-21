@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D 風格比較</title>
+<meta name="claude:search" content="五種 3D 遊戲場景風格的即時比較頁：黏土風、低多邊形、像素方塊、卡通渲染、等角地圖。每種風格都用同一座漂浮小島、任務小屋、蘑菇屋、樹木與一隻小角色示範，可以拖曳旋轉。附上手機效能與改動幅度的估計長條。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Huninn&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121418);--ink:light-dark(#17191e,#eceef2);--soft:light-dark(#5a606b,#a6acb7);--line:light-dark(#e4e6ea,#2a2e36);--card:light-dark(#f5f6f8,#1b1e24);--acc:#ff7a1a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+header,main,footer{max-width:1240px;margin:0 auto;padding-inline:max(16px,4vw)}
+header{padding-block:40px 24px}
+h1{font:400 clamp(32px,5vw,48px)/1.1 "Huninn","Noto Sans TC",sans-serif;margin:0 0 12px}
+h2{font:400 26px/1.15 "Huninn","Noto Sans TC",sans-serif;margin:0}
+header p{margin:0;max-width:62ch;color:var(--soft)}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:24px;padding-bottom:40px}
+article{background:var(--card);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+.view{position:relative;aspect-ratio:4/3;cursor:grab;touch-action:pan-y}
+.view:active{cursor:grabbing}
+canvas{display:block;width:100%;height:100%}
+.tag{position:absolute;left:12px;top:12px;background:var(--acc);color:#1a0d00;font-weight:700;font-size:13px;padding:3px 10px;border-radius:99px}
+.rot{position:absolute;right:10px;bottom:10px;display:flex;gap:8px}
+.rot button{width:44px;height:44px;border-radius:12px;border:0;background:#ffffffe6;color:#17191e;font-size:20px;cursor:pointer}
+.rot button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.txt{padding:18px 20px 22px;display:flex;flex-direction:column;gap:10px;flex:1}
+.en{color:var(--soft);font-size:14px}
+.txt p{margin:0}
+ul{margin:0;padding-left:1.2em}
+li{margin:2px 0}
+.bars{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;align-items:center;font-size:14px;margin-top:auto;padding-top:8px}
+.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:99px}
+footer{padding-block:0 48px;color:var(--soft);font-size:14px}
+.fail{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;color:var(--soft)}
+</style>
+</head>
+<body>
+<header>
+<h1>3D 風格比較</h1>
+<p>五種風格都畫同一座小島：主線任務小屋（頭上有驚嘆號）、支線蘑菇屋、樹木，和一隻在島上散步的小角色。拖曳畫面可以旋轉視角，等角地圖用右下角按鈕旋轉。</p>
+</header>
+<main id="grid"></main>
+<footer>長條是粗略估計：「手機效能」越長越順；「改動幅度」指相對於原專案 3D 場景要重寫的程度。範例只示範風格，細節（配件、花草、小路）在正式製作時再補。</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+{
+const STYLES=[
+ {id:'clay',name:'黏土風',en:'Clay',cur:true,desc:'柔和粉彩、圓潤造型、霧面質感，像捏出來的模型。',pros:['親切可愛，適合國中小','原專案已完成，改動最少'],cons:['柔光與陰影讓手機負擔中等'],perf:3,chg:0},
+ {id:'low',name:'低多邊形',en:'Low-poly',desc:'稜角分明的幾何面、平塗色塊，有獨立遊戲的質感。',pros:['效能最好，手機也順','風格較成熟，適合國高中以上'],cons:['角色表情較難做得細'],perf:5,chg:2},
+ {id:'vox',name:'像素方塊',en:'Voxel',desc:'地形、房子和角色都由小方塊堆成，帶懷舊像素感。',pros:['配件好擴充，加幾個方塊就是新造型','學生容易看懂、容易喜歡'],cons:['要走出自己的配色與造型，避免像特定方塊遊戲'],perf:4,chg:3},
+ {id:'toon',name:'卡通渲染',en:'Toon',desc:'粗描邊加分階陰影，像動畫或手繪卡通。',pros:['輪廓清楚，遠看也好辨認','色彩鮮明，有活力'],cons:['描邊讓繪製量加倍，手機稍吃力'],perf:3,chg:2},
+ {id:'iso',name:'等角地圖',en:'Isometric',desc:'固定斜俯視的方形小鎮，像經營模擬遊戲。',pros:['任務一眼看完，操作最簡單','畫面整齊，容易做精緻'],cons:['鏡頭與操作要重寫（改為按鈕轉 90°）'],perf:5,chg:4}
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.getElementById('grid').innerHTML=STYLES.map(s=>`
+<article>
+ <div class="view" id="v-${s.id}">${s.cur?'<span class="tag">目前使用</span>':''}${s.id==='iso'?'<div class="rot"><button type="button" data-r="1" aria-label="向左旋轉">↺</button><button type="button" data-r="-1" aria-label="向右旋轉">↻</button></div>':''}</div>
+ <div class="txt">
+  <h2>${esc(s.name)} <span class="en">${esc(s.en)}</span></h2>
+  <p>${esc(s.desc)}</p>
+  <ul>${s.pros.map(p=>`<li>${esc(p)}</li>`).join('')}${s.cons.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>
+  <div class="bars">
+   <span>手機效能</span><div class="bar"><i style="width:${s.perf*20}%"></i></div>
+   <span>改動幅度</span><div class="bar"><i style="width:${Math.max(s.chg*20,3)}%"></i></div>
+  </div>
+ </div>
+</article>`).join('');
+
+if(!window.THREE){document.querySelectorAll('.view').forEach(v=>v.insertAdjacentHTML('beforeend','<div class="fail">3D 函式庫載入失敗，請重新整理。</div>'));}
+else{
+const T=THREE;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const P={hut:[-2,-1],mush:[2.2,-1.4],trees:[[-3.2,1.8],[3.1,2],[0.4,-3.5],[-3.6,-1.8]],walk:[0,1.2,1.4]};
+
+/* ---------- 圓潤系（黏土、卡通共用造型） ---------- */
+function rounded(M,pal,lowSeg){
+ const g=new T.Group(),seg=lowSeg?20:40;
+ const add=(geo,col,x,y,z,parent)=>{const m=new T.Mesh(geo,M(col));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;(parent||g).add(m);return m};
+ add(new T.CylinderGeometry(5,4.7,0.9,seg*2),pal.grass,0,-0.45,0);
+ add(new T.ConeGeometry(4.7,3.2,seg*2),pal.dirt,0,-2.5,0).rotation.x=Math.PI;
+ add(new T.CylinderGeometry(1.5,1.5,0.06,seg),pal.path,0,0.02,1.2);
+ const hut=new T.Group();hut.position.set(P.hut[0],0,P.hut[1]);g.add(hut);
+ add(new T.BoxGeometry(1.7,1.2,1.5),pal.wall,0,0.6,0,hut);
+ add(new T.ConeGeometry(1.45,1.1,4),pal.roof,0,1.75,0,hut).rotation.y=Math.PI/4;
+ add(new T.BoxGeometry(0.5,0.75,0.08),pal.door,0,0.38,0.76,hut);
+ const mk=new T.Group();mk.position.set(P.hut[0],2.9,P.hut[1]);g.add(mk);
+ add(new T.CapsuleGeometry(0.13,0.42,6,12),pal.mark,0,0.25,0,mk);
+ add(new T.SphereGeometry(0.15,16,12),pal.mark,0,-0.3,0,mk);
+ const ms=new T.Group();ms.position.set(P.mush[0],0,P.mush[1]);g.add(ms);
+ add(new T.CylinderGeometry(0.55,0.7,1.1,seg),pal.stem,0,0.55,0,ms);
+ add(new T.SphereGeometry(1.1,seg,seg/2,0,Math.PI*2,0,Math.PI/2),pal.cap,0,1.0,0,ms);
+ [[0.5,1.75,0.5],[-0.55,1.6,0.35],[0.1,1.6,-0.7],[0.8,1.3,-0.3]].forEach(p=>add(new T.SphereGeometry(0.16,12,8),pal.dot,...p,ms));
+ add(new T.BoxGeometry(0.36,0.5,0.06),pal.door,0,0.25,0.66,ms);
+ P.trees.forEach(([x,z],i)=>{
+  const t=new T.Group();t.position.set(x,0,z);g.add(t);
+  add(new T.CylinderGeometry(0.16,0.22,0.9,12),pal.trunk,0,0.45,0,t);
+  add(new T.SphereGeometry(0.75,seg,seg/2),pal.leaf,0,1.3,0,t);
+  add(new T.SphereGeometry(0.5,seg,seg/2),pal.leaf,0.35,1.75,0.1,t);
+ });
+ [[1.2,3.2],[-1.4,3.4],[3.6,0.4]].forEach(([x,z])=>add(new T.SphereGeometry(0.35,16,10),pal.bush,x,0.15,z));
+ const ch=new T.Group();g.add(ch);
+ const body=add(new T.SphereGeometry(0.5,seg,seg/2),pal.body,0,0.5,0,ch);body.scale.set(1,0.95,0.9);
+ add(new T.SphereGeometry(0.17,16,10),pal.body,-0.3,0.95,0,ch);
+ add(new T.SphereGeometry(0.17,16,10),pal.body,0.3,0.95,0,ch);
+ add(new T.SphereGeometry(0.06,10,8),pal.eye,-0.16,0.6,0.43,ch);
+ add(new T.SphereGeometry(0.06,10,8),pal.eye,0.16,0.6,0.43,ch);
+ add(new T.SphereGeometry(0.07,10,8),pal.cheek,-0.28,0.48,0.38,ch).scale.set(1,0.6,0.5);
+ add(new T.SphereGeometry(0.07,10,8),pal.cheek,0.28,0.48,0.38,ch).scale.set(1,0.6,0.5);
+ return {g,ch,mk};
+}
+function outline(g,w){
+ const om=new T.MeshBasicMaterial({color:0x1f1d2e,side:T.BackSide});
+ const list=[];g.traverse(o=>{if(o.isMesh)list.push(o)});
+ list.forEach(o=>{const l=new T.Mesh(o.geometry,om);l.scale.setScalar(1+w/Math.max(0.25,o.geometry.boundingSphere?o.geometry.boundingSphere.radius:(o.geometry.computeBoundingSphere(),o.geometry.boundingSphere.radius)));o.add(l)});
+}
+
+/* ---------- 低多邊形 ---------- */
+function jitter(geo,amt,seed){
+ const p=geo.attributes.position,v=new T.Vector3();
+ for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);
+  const h=Math.sin(Math.round(v.x*100)*12.99+Math.round(v.y*100)*78.23+Math.round(v.z*100)*37.71+seed)*43758.5;const r=h-Math.floor(h);
+  p.setXYZ(i,v.x+(r-0.5)*amt,v.y+(((r*7)%1)-0.5)*amt,v.z+(((r*13)%1)-0.5)*amt)}
+ geo.computeVertexNormals();return geo;
+}
+function lowpoly(pal,flatSquare){
+ const g=new T.Group(),M=c=>new T.MeshLambertMaterial({color:c,flatShading:true});
+ const add=(geo,col,x,y,z,parent)=>{const m=new T.Mesh(geo,M(col));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;(parent||g).add(m);return m};
+ if(!flatSquare){
+  add(new T.CylinderGeometry(5,4.4,0.9,10),pal.grass,0,-0.45,0);
+  add(jitter(new T.ConeGeometry(4.4,3.4,10,3),0.5,1),pal.dirt,0,-2.6,0).rotation.x=Math.PI;
+  [[3.7,-1.2],[-1.6,3.6],[1.4,-3.8]].forEach(([x,z],i)=>add(jitter(new T.IcosahedronGeometry(0.4,0),0.15,i),pal.rock,x,0.15,z));
+ }
+ const hut=new T.Group();hut.position.set(P.hut[0],0,P.hut[1]);g.add(hut);
+ add(new T.BoxGeometry(1.7,1.2,1.5),pal.wall,0,0.6,0,hut);
+ add(new T.ConeGeometry(1.5,1.1,4),pal.roof,0,1.75,0,hut).rotation.y=Math.PI/4;
+ add(new T.BoxGeometry(0.5,0.75,0.08),pal.door,0,0.38,0.76,hut);
+ const mk=new T.Group();mk.position.set(P.hut[0],2.9,P.hut[1]);g.add(mk);
+ add(new T.CylinderGeometry(0.15,0.08,0.6,5),pal.mark,0,0.25,0,mk);
+ add(new T.OctahedronGeometry(0.15,0),pal.mark,0,-0.3,0,mk);
+ const ms=new T.Group();ms.position.set(P.mush[0],0,P.mush[1]);g.add(ms);
+ add(new T.CylinderGeometry(0.55,0.7,1.1,7),pal.stem,0,0.55,0,ms);
+ add(new T.SphereGeometry(1.1,7,3,0,Math.PI*2,0,Math.PI/2),pal.cap,0,1.0,0,ms);
+ add(new T.BoxGeometry(0.36,0.5,0.06),pal.door,0,0.25,0.66,ms);
+ P.trees.forEach(([x,z],i)=>{
+  const t=new T.Group();t.position.set(x,0,z);g.add(t);
+  add(new T.CylinderGeometry(0.14,0.2,0.7,5),pal.trunk,0,0.35,0,t);
+  add(jitter(new T.ConeGeometry(0.85,1.3,6),0.08,i),pal.leaf,0,1.1,0,t);
+  add(jitter(new T.ConeGeometry(0.62,1.0,6),0.08,i+9),pal.leaf2,0,1.75,0,t);
+ });
+ const ch=new T.Group();g.add(ch);
+ add(new T.IcosahedronGeometry(0.5,1),pal.body,0,0.5,0,ch);
+ add(new T.TetrahedronGeometry(0.22,0),pal.body,-0.3,0.98,0,ch);
+ add(new T.TetrahedronGeometry(0.22,0),pal.body,0.3,0.98,0,ch);
+ add(new T.BoxGeometry(0.1,0.12,0.05),pal.eye,-0.16,0.6,0.45,ch);
+ add(new T.BoxGeometry(0.1,0.12,0.05),pal.eye,0.16,0.6,0.45,ch);
+ return {g,ch,mk};
+}
+
+/* ---------- 像素方塊 ---------- */
+function voxel(){
+ const g=new T.Group(),S=0.5,box=new T.BoxGeometry(S,S,S),mat=new T.MeshLambertMaterial();
+ const mesh=(list,parent)=>{const im=new T.InstancedMesh(box,mat,list.length),m=new T.Matrix4(),c=new T.Color();
+  list.forEach(([x,y,z,col],i)=>{m.setPosition(x*S,y*S,z*S);im.setMatrixAt(i,m);im.setColorAt(i,c.set(col))});
+  im.castShadow=im.receiveShadow=true;(parent||g).add(im);return im};
+ const vary=(base,k)=>{const c=new T.Color(base);c.offsetHSL(0,0,(Math.sin(k*91.7)*0.5)*0.06);return c.getHex()};
+ const land=[];
+ for(let i=-9;i<=9;i++)for(let j=-9;j<=9;j++){const d=Math.hypot(i,j);if(d>9.4)continue;
+  const pv=[[0,2],[0,3],[1,2],[-1,3],[0,4],[-1,1]].some(([a,b])=>a===i&&b===j);
+  land.push([i,-0.5,j,pv?0xe8d29a:vary(0x6cc24a,i*31+j)]);
+  const depth=Math.round((9.4-d)*0.7)+1;
+  for(let k=1;k<=depth;k++)land.push([i,-0.5-k,j,vary(k>depth-2?0x7a4a22:0x9a6331,i+j*17+k)]);}
+ mesh(land);
+ const hut=[];const hx=-4,hz=-2;
+ for(let x=0;x<4;x++)for(let z=0;z<4;z++)for(let y=0;y<3;y++){if(x>0&&x<3&&z>0&&z<3)continue;
+  const door=(z===3&&(x===1||x===2)&&y<2);hut.push([hx+x,0.5+y,hz+z,door?0x8a5a36:0xf6e7c8]);}
+ for(let l=0;l<3;l++)for(let x=l-1;x<=4-l;x++)for(let z=l-1;z<=4-l;z++)hut.push([hx+x,3.5+l,hz+z,l===2?0xb8382c:0xd94b3a]);
+ mesh(hut);
+ const mk=new T.Group();mk.position.set((hx+1.5)*S,7.2*S,(hz+1.5)*S);g.add(mk);
+ mesh([[0,1,0,0xffd23f],[0,2,0,0xffd23f],[0,3,0,0xffd23f],[0,-0.5,0,0xffd23f]],mk);
+ const mu=[];const mx=4,mz=-3;
+ for(let y=0;y<2;y++)for(let x=0;x<2;x++)for(let z=0;z<2;z++)mu.push([mx+x,0.5+y,mz+z,0xfff3e0]);
+ for(let x=-1;x<=2;x++)for(let z=-1;z<=2;z++){const dot=(x+z*3)%4===0;mu.push([mx+x,2.5,mz+z,dot?0xffffff:0xe63b3b]);}
+ for(let x=0;x<2;x++)for(let z=0;z<2;z++)mu.push([mx+x,3.5,mz+z,0xe63b3b]);
+ mesh(mu);
+ [[-6,4],[6,4],[1,-7],[-7,-4]].forEach(([tx,tz])=>{const t=[];
+  for(let y=0;y<3;y++)t.push([tx,0.5+y,tz,0x7a4a22]);
+  for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++)for(let y=3;y<5;y++)t.push([tx+x,0.5+y,tz+z,vary(0x3f9f3a,x*5+z*7+y)]);
+  t.push([tx,5.5,tz,0x4fb548]);mesh(t);});
+ const ch=new T.Group();g.add(ch);
+ const c=[];for(let x=0;x<2;x++)for(let y=0;y<2;y++)for(let z=0;z<2;z++)c.push([x-0.5,0.5+y,z-0.5,0xffa34d]);
+ c.push([-0.5,2.5,0,0xffa34d],[0.5,2.5,0,0xffa34d]);
+ const ch2=mesh(c,ch);
+ const eyes=new T.Mesh(new T.BoxGeometry(0.12,0.16,0.04),new T.MeshBasicMaterial({color:0x222222}));
+ [-0.13,0.13].forEach(x=>{const e=eyes.clone();e.position.set(x*2,0.8,0.51);ch.add(e)});
+ return {g,ch,mk};
+}
+
+/* ---------- 等角地圖 ---------- */
+function iso(){
+ const g=new T.Group(),M=c=>new T.MeshLambertMaterial({color:c});
+ const add=(geo,col,x,y,z,parent)=>{const m=new T.Mesh(geo,M(col));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;(parent||g).add(m);return m};
+ const N=8,path=new Set(['0,4','1,4','2,4','3,4','4,4','4,5','4,6','4,7','3,3','3,2','5,4','6,4','6,3','6,2']);
+ for(let i=0;i<N;i++)for(let j=0;j<N;j++){const k=i+','+j;
+  add(new T.BoxGeometry(0.98,0.3,0.98),path.has(k)?0xe8d8b0:((i+j)%2?0x8fd16a:0x84c862),i-N/2+0.5,-0.15,j-N/2+0.5);}
+ add(new T.BoxGeometry(N,1.4,N),0xb07a48,0,-1.0,0);
+ add(new T.BoxGeometry(N+0.02,0.25,N+0.02),0x6b4a2c,0,-1.6,0);
+ const parts=lowpoly({wall:0xfff2d8,roof:0x4f7fd9,door:0x7a5236,mark:0xffd23f,stem:0xfff5e8,cap:0xff6b6b,trunk:0x8a5a36,leaf:0x3fae62,leaf2:0x58c877,body:0xffa34d,eye:0x222222},true);
+ parts.g.children.forEach(o=>{if(o.isGroup||o.isMesh){const cl=n=>Math.max(-3.5,Math.min(3.5,Math.round(n)-0.5));o.position.x=cl(o.position.x);o.position.z=cl(o.position.z);}});
+ g.add(parts.g);
+ for(let i=0;i<N;i++){add(new T.BoxGeometry(0.08,0.35,0.08),0xffffff,i-N/2+0.5,0.17,N/2-0.1);}
+ add(new T.BoxGeometry(N-0.4,0.05,0.04),0xffffff,0,0.28,N/2-0.1);
+ return {g,ch:parts.ch,mk:parts.mk};
+}
+
+/* ---------- 場景組裝 ---------- */
+const views=[];
+function makeView(id,build,opt){
+ const el=document.getElementById('v-'+id);
+ const r=new T.WebGLRenderer({antialias:true});r.setPixelRatio(Math.min(devicePixelRatio,2));
+ r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.outputEncoding=T.sRGBEncoding;
+ el.prepend(r.domElement);
+ const sc=new T.Scene();sc.background=new T.Color(opt.sky);
+ if(opt.fog)sc.fog=new T.Fog(opt.sky,22,40);
+ sc.add(new T.HemisphereLight(opt.hemi[0],opt.hemi[1],opt.hemi[2]));
+ const sun=new T.DirectionalLight(0xffffff,opt.sun);sun.position.set(6,10,5);sun.castShadow=true;
+ sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8});sun.shadow.bias=-0.0005;sc.add(sun);
+ const o=build();sc.add(o.g);
+ const cam=opt.ortho?new T.OrthographicCamera(-1,1,1,-1,0.1,100):new T.PerspectiveCamera(38,1,0.1,100);
+ const v={el,r,sc,cam,o,opt,theta:opt.theta??0.6,target:opt.theta??0.6,phi:opt.phi??0.62,dist:opt.dist??15,vis:true,drag:null,idle:0};
+ const ro=new ResizeObserver(()=>{const w=el.clientWidth,h=el.clientHeight;r.setSize(w,h,false);
+  if(opt.ortho){const a=w/h,s=opt.zoom;Object.assign(cam,{left:-s*a,right:s*a,top:s,bottom:-s});}else cam.aspect=w/h;
+  cam.updateProjectionMatrix();});ro.observe(el);
+ const io=new IntersectionObserver(es=>{v.vis=es[0].isIntersecting});io.observe(el);
+ if(!opt.ortho){
+  el.addEventListener('pointerdown',e=>{v.drag=e.clientX;v.idle=performance.now()});
+  addEventListener('pointermove',e=>{if(v.drag!==null){v.theta-=(e.clientX-v.drag)*0.01;v.target=v.theta;v.drag=e.clientX;v.idle=performance.now()}});
+  addEventListener('pointerup',()=>{v.drag=null});
+ }else{
+  el.querySelectorAll('[data-r]').forEach(b=>b.addEventListener('click',()=>{v.target+=Number(b.dataset.r)*Math.PI/2}));
+ }
+ views.push(v);
+}
+const claySoft=c=>new T.MeshStandardMaterial({color:c,roughness:0.92,metalness:0});
+makeView('clay',()=>rounded(claySoft,{grass:0xa8e39a,dirt:0xe0b58a,path:0xfbe8c4,wall:0xfff1dc,roof:0xff9d8f,door:0xc08a62,mark:0xffd75e,stem:0xfff6ea,cap:0xff8f8f,dot:0xffffff,trunk:0xcf9a6e,leaf:0x8fdc8a,bush:0x9fe39a,body:0xffc27d,eye:0x3a2e2a,cheek:0xff9fb0}),{sky:0xcdeaff,hemi:[0xffffff,0xf3d9c0,1.1],sun:0.9});
+makeView('low',()=>lowpoly({grass:0x58b84a,dirt:0x8a5a3b,rock:0x9aa3ad,wall:0xf0cf96,roof:0xd2503c,door:0x6e4227,mark:0xffd23f,stem:0xf4ead8,cap:0xe84b4b,trunk:0x7a4a2a,leaf:0x2e9a55,leaf2:0x3fb866,body:0xff9a3c,eye:0x1f1f1f}),{sky:0x8ecae6,fog:true,hemi:[0xdff3ff,0x5a4a3a,0.9],sun:1.1});
+makeView('vox',voxel,{sky:0x9fd8ff,fog:true,hemi:[0xffffff,0x6a5a4a,0.85],sun:1.0});
+const grad=new T.DataTexture(new Uint8Array([90,90,90,255,175,175,175,255,255,255,255,255]),3,1,T.RGBAFormat);grad.minFilter=grad.magFilter=T.NearestFilter;grad.needsUpdate=true;
+const toonM=c=>new T.MeshToonMaterial({color:c,gradientMap:grad});
+makeView('toon',()=>{const o=rounded(toonM,{grass:0x63d84f,dirt:0xc9824a,path:0xffe59a,wall:0xfff7e6,roof:0xff4f6d,door:0x8f5a3a,mark:0xffd000,stem:0xffffff,cap:0xff3d3d,dot:0xffffff,trunk:0xa8673a,leaf:0x3fcf5a,bush:0x52d96a,body:0xffb02e,eye:0x1f1d2e,cheek:0xff7aa0},true);outline(o.g,0.045);return o},{sky:0x6cc8ff,hemi:[0xffffff,0xffffff,0.7],sun:1.2});
+makeView('iso',iso,{sky:0xdff1ff,hemi:[0xffffff,0xc9b89a,0.95],sun:0.9,ortho:true,zoom:5.2,phi:0.615,theta:Math.PI/4,dist:20});
+
+const clock=new T.Clock();let t=0;
+function frame(){
+ const dt=Math.min(clock.getDelta(),0.05);if(!reduce.matches)t+=dt;
+ const now=performance.now();
+ views.forEach(v=>{if(!v.vis)return;
+  if(v.opt.ortho)v.theta+=(v.target-v.theta)*Math.min(1,dt*8);
+  else if(!reduce.matches&&v.drag===null&&now-v.idle>2500)v.theta+=dt*0.15;
+  const tx=0,ty=v.opt.ortho?0:0.6;
+  v.cam.position.set(Math.sin(v.theta)*Math.cos(v.phi)*v.dist,Math.sin(v.phi)*v.dist+ty,Math.cos(v.theta)*Math.cos(v.phi)*v.dist);
+  v.cam.lookAt(tx,ty,0);
+  const a=t*0.55,[cx,cz,rr]=P.walk,ch=v.o.ch;
+  if(v.opt.ortho){ch.position.set(0.5+Math.round(Math.cos(a)*1.4*2)/2,Math.abs(Math.sin(t*6))*0.12,1.5+Math.round(Math.sin(a)*1.2*2)/2)}
+  else{ch.position.set(cx+Math.cos(a)*rr,Math.abs(Math.sin(t*6))*0.12,cz+Math.sin(a)*rr*0.7);ch.rotation.y=-a;}
+  v.o.mk.position.y=(v.o.mk.userData.y??=v.o.mk.position.y)+Math.sin(t*2.4)*0.12;v.o.mk.rotation.y=t*1.5;
+  v.r.render(v.sc,v.cam);});
+ requestAnimationFrame(frame);
+}
+frame();
+}
+}
+</script>
+</body>
+</html>
