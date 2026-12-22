@@ -22,7 +22,7 @@ export async function TopBarUser() {
     <>
       {user.isAdmin && (
         <Link href="/admin/teachers" className="btn-ghost px-3 py-1.5">
-          教師名單
+          平台管理
         </Link>
       )}
       <span className="hidden max-w-48 truncate text-ink-soft sm:inline" title={user.email}>

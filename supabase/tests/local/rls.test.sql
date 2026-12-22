@@ -194,12 +194,26 @@ update public.submissions set grading_started_at = now() - interval '6 minutes' 
 select pg_temp.check(public.recover_stale_submissions() = 0, '卡住偵測回傳排隊數量');
 select pg_temp.check((select status from public.submissions where user_id = :B1 and attempt_number = 2) = 'FAILED', '卡住超過 5 分鐘改為 FAILED');
 
+-- ---------- 平台設定 ----------
+update public.platform_settings set grading_model = 'gemini-test';
+select pg_temp.check_fails($$insert into public.platform_settings default values$$, '平台設定只能有一列');
+select pg_temp.check_fails($$update public.platform_settings set grading_model = 'a/../b'$$, '模型名稱格式不對會被拒絕');
+select pg_temp.act_as(:A1, 'admin@school.edu');
+select pg_temp.check((select grading_model from public.platform_settings) = 'gemini-test', '管理員看得到平台設定');
+select pg_temp.check_fails($$update public.platform_settings set grading_model = 'x'$$, '管理員也不能繞過伺服器直接改模型');
+select pg_temp.act_as(:A2, 'teacher2@school.edu');
+select pg_temp.check((select count(*) from public.platform_settings) = 0, '一般教師看不到平台設定');
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select count(*) from public.platform_settings) = 0, '學生看不到平台設定');
+select pg_temp.as_service();
+
 -- ---------- 未登入 ----------
 grant execute on all functions in schema pg_temp to anon;
 do $$ begin execute 'grant usage on schema ' || pg_my_temp_schema()::regnamespace || ' to anon'; end $$;
 set role anon;
 select pg_temp.check_fails($$select * from public.courses$$, '未登入者讀不到課程');
 select pg_temp.check_fails($$select public.join_course('ZZZZZZ')$$, '未登入者不能呼叫函式');
+select pg_temp.check_fails($$select * from public.platform_settings$$, '未登入者讀不到平台設定');
 reset role;
 
 \echo 'ALL RLS TESTS PASSED'

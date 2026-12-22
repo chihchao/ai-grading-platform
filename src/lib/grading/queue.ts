@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { serverEnv } from "@/lib/env";
 import { classifyFileName } from "@/lib/files";
 import { xpForScore, type Competency } from "@/lib/rpg";
+import { getGradingModel } from "@/lib/platform-settings";
 import { gradeWithGemini, TransientGradingError, type GradingFile } from "./gemini";
 
 import { STORAGE_BUCKET_PUBLIC } from "@/lib/storage-bucket";
@@ -60,7 +61,14 @@ async function gradeOne(sub: SubmissionRow) {
   }
 
   const maxScore = Number(assignment.max_score);
+  let model: string;
+  try {
+    model = await getGradingModel();
+  } catch (err) {
+    throw new TransientGradingError(err instanceof Error ? err.message : String(err));
+  }
   const result = await gradeWithGemini({
+    model,
     assignment: {
       title: assignment.title,
       description: assignment.description,

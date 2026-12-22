@@ -60,7 +60,7 @@ npm run lint
 src/app/                    頁面與 Server Actions
   actions/                  建課、加入、任務、繳交、教師名單
   courses/[courseId]/       課程首頁、任務頁、教師後台（manage/）
-  admin/teachers/           平台管理員維護教師名單
+  admin/                    平台管理員：教師名單、評分模型
 src/lib/
   rpg.ts                    RPG 規則（純函式，移植自原專案 Rpg.gs）
   files.ts                  繳交檔案白名單與內容驗證（前後端共用）
