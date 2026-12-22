@@ -1,0 +1,196 @@
+-- RLS 與 RPC 權限測試（SPEC 6：學生讀不到別人的繳交與檔案、看不到已封存課程…）
+-- 執行方式：scripts/test-db.sh（會建立暫時的本機 Postgres、套用 migration 後跑這個檔案）
+\set ON_ERROR_STOP 1
+\set QUIET 1
+
+create or replace function pg_temp.act_as(p_uid uuid, p_email text) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_uid, 'email', p_email, 'role', 'authenticated')::text, false);
+  execute 'set role authenticated';
+end $$;
+
+create or replace function pg_temp.as_service() returns void language plpgsql as $$
+begin
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', false);
+end $$;
+
+create or replace function pg_temp.check(p_ok boolean, p_name text) returns void language plpgsql as $$
+begin
+  if p_ok is distinct from true then raise exception 'FAIL: %', p_name; end if;
+  raise notice 'ok - %', p_name;
+end $$;
+
+-- 預期會失敗的語句
+create or replace function pg_temp.check_fails(p_sql text, p_name text) returns void language plpgsql as $$
+begin
+  begin
+    execute p_sql;
+  exception when others then
+    raise notice 'ok - % (%)', p_name, sqlerrm;
+    return;
+  end;
+  raise exception 'FAIL: % 應該要失敗', p_name;
+end $$;
+
+grant execute on all functions in schema pg_temp to authenticated;
+
+-- ---------- 準備使用者 ----------
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000a1', 'admin@school.edu', '{"full_name":"管理員老師"}'),
+  ('00000000-0000-0000-0000-0000000000a2', 'teacher2@school.edu', '{}'),
+  ('00000000-0000-0000-0000-0000000000b1', 'student1@gmail.com', '{}'),
+  ('00000000-0000-0000-0000-0000000000b2', 'student2@gmail.com', '{}');
+select pg_temp.check((select count(*) from public.profiles) = 4, '登入時自動建立 profiles');
+select pg_temp.check((select display_name from public.profiles where email = 'admin@school.edu') = '管理員老師', 'profiles 帶入 Google 名稱');
+
+-- 第一位教師由伺服器以 service role 寫入（對應 FIRST_TEACHER_EMAIL）
+insert into public.teachers (email, is_admin) values ('admin@school.edu', true);
+
+\set A1 '''00000000-0000-0000-0000-0000000000a1'''
+\set A2 '''00000000-0000-0000-0000-0000000000a2'''
+\set B1 '''00000000-0000-0000-0000-0000000000b1'''
+\set B2 '''00000000-0000-0000-0000-0000000000b2'''
+
+-- ---------- 教師名單 ----------
+select pg_temp.act_as(:A1, 'admin@school.edu');
+insert into public.teachers (email, added_by) values ('teacher2@school.edu', :A1);
+select pg_temp.check((select count(*) from public.teachers) = 2, '管理員可以加入教師');
+select pg_temp.check_fails($$insert into public.teachers (email, is_admin) values ('x@x.com', true)$$, '不能新增另一位管理員');
+
+select pg_temp.act_as(:A2, 'teacher2@school.edu');
+select pg_temp.check_fails($$insert into public.teachers (email) values ('evil@x.com')$$, '一般教師不能增減教師');
+select pg_temp.check((select count(*) from public.teachers) = 2, '一般教師看得到名單');
+
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select count(*) from public.teachers) = 0, '學生看不到教師名單');
+select pg_temp.check_fails($$select public.create_course('偷建的課', '')$$, '學生不能建立課程');
+
+-- ---------- 建課與加入 ----------
+select pg_temp.act_as(:A1, 'admin@school.edu');
+select public.create_course('自然科學', '114 上') as course_id \gset
+select pg_temp.check((select join_code ~ '^[A-HJ-NP-Z2-9]{6}$' from public.courses where id = :'course_id'), '課程代碼 6 碼且避開易混字元');
+select pg_temp.check((select role from public.course_members where course_id = :'course_id' and user_id = :A1) = 'owner', '建課者成為 owner');
+select join_code from public.courses where id = :'course_id' \gset
+
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select count(*) from public.courses) = 0, '加入前看不到課程');
+select pg_temp.check(public.join_course(lower(:'join_code')) = :'course_id', '學生用代碼加入（不分大小寫）');
+select pg_temp.check((select count(*) from public.courses) = 1, '加入後看得到課程');
+select pg_temp.check((select nickname from public.course_members where user_id = :B1) = 'stu***', '預設暱稱是 email 前三字加 ***');
+select pg_temp.check_fails($$select public.join_course('ZZZZZZ')$$, '錯誤代碼不能加入');
+
+select pg_temp.act_as(:B2, 'student2@gmail.com');
+select public.join_course(:'join_code');
+select pg_temp.check((select count(*) from public.course_members) = 1, '學生只看得到自己的成員資料');
+
+-- ---------- 協同教師 ----------
+select pg_temp.act_as(:A1, 'admin@school.edu');
+select pg_temp.check_fails(format($$select public.add_co_teacher(%L, 'student1@gmail.com')$$, :'course_id'), '不在教師名單上的人不能當協同教師');
+select public.add_co_teacher(:'course_id', 'teacher2@school.edu');
+
+select pg_temp.act_as(:A2, 'teacher2@school.edu');
+select pg_temp.check(public.is_course_teacher(:'course_id'), '協同教師有教師權限');
+select pg_temp.check((select count(*) from public.course_members where course_id = :'course_id') = 4, '協同教師看得到全班');
+select pg_temp.check_fails(format($$select public.remove_co_teacher(%L, %L)$$, :'course_id', :A2), '協同教師不能增減協同教師');
+select pg_temp.check(public.regenerate_join_code(:'course_id') <> :'join_code', '協同教師可以重新產生代碼');
+select join_code as new_code from public.courses where id = :'course_id' \gset
+
+-- ---------- 任務與繳交 ----------
+insert into public.assignments (course_id, title, rubric, competencies)
+values (:'course_id', '觀察記錄', '說明清楚', '[{"name":"觀察力","weight":2}]')
+returning id as asg_id \gset
+
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check_fails(format($$insert into public.assignments (course_id, title) values (%L, 'x')$$, :'course_id'), '學生不能新增任務');
+select pg_temp.check((select count(*) from public.assignments) = 1, '學生看得到任務');
+select pg_temp.check_fails(
+  format($$insert into public.submissions (assignment_id, course_id, user_id, attempt_number) values (%L, %L, %L, 1)$$, :'asg_id', :'course_id', :B1),
+  '學生不能直接寫入繳交（由伺服器建立）'
+);
+
+select pg_temp.as_service();
+insert into public.submissions (assignment_id, course_id, user_id, attempt_number, status, ai_score, text_content)
+values (:'asg_id', :'course_id', :B1, 1, 'GRADED', 60, '學生一的作答'),
+       (:'asg_id', :'course_id', :B2, 1, 'GRADED', 90, '學生二的作答');
+select id as b1_sub from public.submissions where user_id = :B1 \gset
+insert into public.submission_files (submission_id, course_id, user_id, storage_path, original_name, mime_type, size_bytes)
+select id, course_id, user_id, course_id || '/' || user_id || '/' || id || '/1-a.pdf', 'a.pdf', 'application/pdf', 100
+from public.submissions;
+insert into storage.objects (bucket_id, name) select 'submissions', storage_path from public.submission_files;
+insert into public.quiz_questions (assignment_id, course_id, kind, prompt, correct_answer)
+values (:'asg_id', :'course_id', 'single', '題目', '"A"');
+
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select count(*) from public.submissions) = 1, '學生只讀得到自己的繳交');
+select pg_temp.check((select count(*) from public.submission_files) = 1, '學生只讀得到自己的檔案紀錄');
+select pg_temp.check((select count(*) from storage.objects) = 1, 'Storage：學生只讀得到自己的檔案');
+select pg_temp.check((select count(*) from public.quiz_questions) = 0, '學生讀不到測驗題目與正確答案');
+update public.submissions set ai_score = 100 where id = :'b1_sub';
+select pg_temp.check_fails($$select * from public.course_graded_submissions('00000000-0000-0000-0000-000000000000')$$, '學生不能呼叫跨學生的成績函式');
+select pg_temp.check_fails($$select * from public.claim_next_submission(1)$$, '學生不能操作評分佇列');
+update public.courses set name = 'hack';
+
+select pg_temp.as_service();
+select pg_temp.check((select ai_score from public.submissions where id = :'b1_sub') = 60, '學生不能改自己的分數');
+select pg_temp.check((select name from public.courses where id = :'course_id') = '自然科學', '學生不能改課程設定');
+
+select pg_temp.act_as(:A2, 'teacher2@school.edu');
+select pg_temp.check((select count(*) from public.submissions) = 2, '教師讀得到全班繳交');
+select pg_temp.check((select count(*) from storage.objects) = 2, 'Storage：教師讀得到全班檔案');
+select pg_temp.check((select count(*) from public.profiles) = 4, '教師看得到學生 email');
+
+-- ---------- 封存 ----------
+select pg_temp.act_as(:A1, 'admin@school.edu');
+update public.courses set archived_at = now() where id = :'course_id';
+
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select count(*) from public.courses) = 0, '封存後學生看不到課程');
+select pg_temp.check((select count(*) from public.assignments) = 0, '封存後學生看不到任務');
+select pg_temp.check((select count(*) from public.submissions) = 0, '封存後學生看不到成績與回饋');
+select pg_temp.check((select count(*) from storage.objects) = 0, '封存後學生讀不到檔案');
+select pg_temp.check_fails(format($$select public.join_course(%L)$$, :'new_code'), '封存後不能用代碼加入');
+
+select pg_temp.act_as(:A2, 'teacher2@school.edu');
+select pg_temp.check((select count(*) from public.courses) = 1, '封存後教師仍看得到');
+
+select pg_temp.act_as(:A1, 'admin@school.edu');
+update public.courses set archived_at = null where id = :'course_id';
+
+-- ---------- 移出學生 ----------
+select public.set_student_removed(:'course_id', :B1, true);
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select count(*) from public.courses) = 0, '被移出後看不到課程');
+select pg_temp.check_fails(format($$select public.join_course(%L)$$, :'new_code'), '被移出後不能自行重新加入');
+select pg_temp.as_service();
+select pg_temp.check((select count(*) from public.submissions where user_id = :B1) = 1, '移出後繳交紀錄保留');
+select pg_temp.act_as(:A1, 'admin@school.edu');
+select public.set_student_removed(:'course_id', :B1, false);
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select count(*) from public.submissions) = 1, '恢復後紀錄回來');
+
+-- ---------- 暱稱 ----------
+select public.set_nickname(:'course_id', '小明');
+select pg_temp.check((select nickname from public.course_members where user_id = :B1) = '小明', '可以改自己在課程的暱稱');
+select pg_temp.check_fails(format($$select public.set_nickname(%L, '')$$, :'course_id'), '暱稱不能空白');
+select pg_temp.act_as(:A1, 'admin@school.edu');
+select public.create_course('第二門課', '') as course2 \gset
+select join_code as code2 from public.courses where id = :'course2' \gset
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select public.join_course(:'code2');
+select pg_temp.check((select nickname from public.course_members where course_id = :'course2' and user_id = :B1) = '小明', '新課程預設帶入上一次的暱稱');
+
+-- ---------- 評分佇列 ----------
+select pg_temp.as_service();
+insert into public.submissions (assignment_id, course_id, user_id, attempt_number, status, queued_at)
+values (:'asg_id', :'course_id', :B1, 2, 'PENDING', now() - interval '2 minutes'),
+       (:'asg_id', :'course_id', :B2, 2, 'PENDING', now() - interval '1 minute');
+select pg_temp.check((select count(*) from public.claim_next_submission(1)) = 1, '佇列：領到一份');
+select pg_temp.check((select user_id from public.submissions where status = 'GRADING') = :B1, '佇列：先進先出');
+select pg_temp.check((select count(*) from public.claim_next_submission(1)) = 0, '佇列：達到併發上限就不再領');
+select pg_temp.check((select count(*) from public.claim_next_submission(2)) = 1, '佇列：上限提高後可再領');
+update public.submissions set grading_started_at = now() - interval '6 minutes' where user_id = :B1 and attempt_number = 2;
+select pg_temp.check(public.recover_stale_submissions() = 0, '卡住偵測回傳排隊數量');
+select pg_temp.check((select status from public.submissions where user_id = :B1 and attempt_number = 2) = 'FAILED', '卡住超過 5 分鐘改為 FAILED');
+
+\echo 'ALL RLS TESTS PASSED'
