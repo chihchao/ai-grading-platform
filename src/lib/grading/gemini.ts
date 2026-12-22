@@ -36,9 +36,15 @@ export class TransientGradingError extends Error {}
 // inline 請求的大小上限約 20MB（含 base64 膨脹），保守抓 14MB 原始位元組；超過改走 Files API
 const INLINE_BUDGET_BYTES = 14 * 1024 * 1024;
 
+/**
+ * 單次呼叫的時間上限。Gemini 忙碌時偶爾會一直不回應，不設上限會卡到函式被強制結束。
+ * 佇列在 230 秒後不再開始新的嘗試，加上這 55 秒仍在 Vercel 的 300 秒上限內。
+ */
+const REQUEST_TIMEOUT_MS = 55_000;
+
 let client: GoogleGenAI | null = null;
 function ai() {
-  client ??= new GoogleGenAI({ apiKey: serverEnv.geminiApiKey });
+  client ??= new GoogleGenAI({ apiKey: serverEnv.geminiApiKey, httpOptions: { timeout: REQUEST_TIMEOUT_MS } });
   return client;
 }
 
@@ -190,6 +196,9 @@ export async function gradeWithGemini(input: GradingInput): Promise<GradingResul
         throw new TransientGradingError(`Gemini 暫時無法使用（HTTP ${err.status}）`);
       }
       throw new Error(`Gemini API 呼叫失敗（HTTP ${err.status}）：${err.message.slice(0, 300)}`);
+    }
+    if (err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError")) {
+      throw new TransientGradingError("Gemini 逾時沒有回應");
     }
     // fetch 失敗等網路問題
     if (err instanceof TypeError) throw new TransientGradingError(`連線 Gemini 失敗：${err.message}`);

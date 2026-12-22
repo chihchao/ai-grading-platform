@@ -123,12 +123,13 @@ export function sanitizeIpynb(raw: string): string {
   }
 }
 
-/** 儲存用的安全檔名：保留中文與常見字元，去掉路徑符號 */
+/** 儲存用的安全檔名：Supabase Storage 的路徑不接受中文，只留英數字；原始檔名另存在資料庫 */
 export function safeStorageName(name: string, index: number): string {
   const ext = extensionOf(name);
   const base = name
     .slice(0, ext ? -(ext.length + 1) : undefined)
-    .replace(/[^\p{L}\p{N}_-]+/gu, "_")
+    .replace(/[^A-Za-z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
     .slice(0, 60);
   return `${index + 1}-${base || "file"}${ext ? "." + ext : ""}`;
 }

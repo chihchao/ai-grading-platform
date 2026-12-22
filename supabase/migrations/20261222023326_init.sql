@@ -1,14 +1,12 @@
 -- AI 評分 RPG 平台：初始資料表、權限函式與 RLS 規則
 -- 對應 SPEC.md 第 3、4、5 節。所有寫入評分結果的動作只由伺服器端（service role）執行。
 
-create extension if not exists citext;
-
 -- ============================================================
 -- 使用者資料（對應 auth.users）
 -- ============================================================
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
-  email citext not null,
+  email text not null check (email = lower(email)),
   display_name text,
   last_nickname text,
   created_at timestamptz not null default now()
@@ -24,7 +22,7 @@ begin
   insert into public.profiles (id, email, display_name)
   values (
     new.id,
-    new.email,
+    lower(new.email),
     coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name')
   )
   on conflict (id) do update set email = excluded.email;
@@ -40,7 +38,7 @@ create trigger on_auth_user_created
 -- 教師名單（SPEC 5.1）：第一位教師由環境變數指定，伺服器登入時寫入並標記 is_admin
 -- ============================================================
 create table public.teachers (
-  email citext primary key,
+  email text primary key check (email = lower(email)),
   is_admin boolean not null default false,
   added_by uuid references public.profiles (id) on delete set null,
   added_at timestamptz not null default now()
@@ -234,7 +232,7 @@ set search_path = ''
 as $$
   select exists (
     select 1 from public.teachers t
-    where t.email = (auth.jwt() ->> 'email')::public.citext
+    where t.email = lower(auth.jwt() ->> 'email')
   );
 $$;
 
@@ -247,7 +245,7 @@ set search_path = ''
 as $$
   select exists (
     select 1 from public.teachers t
-    where t.email = (auth.jwt() ->> 'email')::public.citext and t.is_admin
+    where t.email = lower(auth.jwt() ->> 'email') and t.is_admin
   );
 $$;
 
@@ -399,10 +397,10 @@ begin
   if public.course_role(p_course_id) is distinct from 'owner' then
     raise exception '只有建課教師可以加入協同教師' using errcode = '42501';
   end if;
-  if not exists (select 1 from public.teachers where email = trim(p_email)::public.citext) then
+  if not exists (select 1 from public.teachers where email = lower(trim(p_email))) then
     raise exception '這個 email 不在教師名單上' using errcode = 'P0002';
   end if;
-  select id into v_user_id from public.profiles where email = trim(p_email)::public.citext;
+  select id into v_user_id from public.profiles where email = lower(trim(p_email));
   if v_user_id is null then
     raise exception '這位教師還沒有登入過平台，請對方先登入一次' using errcode = 'P0002';
   end if;
@@ -526,12 +524,30 @@ as $$
   where m.course_id = p_course_id;
 $$;
 
-revoke execute on function public.claim_next_submission(integer) from public, anon, authenticated;
-revoke execute on function public.recover_stale_submissions() from public, anon, authenticated;
-revoke execute on function public.course_graded_submissions(uuid) from public, anon, authenticated;
-revoke execute on function public.generate_join_code() from public, anon, authenticated;
-revoke execute on function public.default_nickname(uuid) from public, anon, authenticated;
-revoke execute on function public.handle_new_user() from public, anon, authenticated;
+-- ============================================================
+-- API 授權：明確列出每個角色能做的事，不依賴 Supabase 的預設授權。
+-- 看得到哪些「列」再由下面的 RLS 決定。未登入者（anon）什麼都不能碰。
+-- ============================================================
+revoke all on all tables in schema public from public, anon, authenticated;
+revoke execute on all functions in schema public from public, anon, authenticated;
+
+grant all on all tables in schema public to service_role;
+grant execute on all functions in schema public to service_role;
+
+grant select on public.profiles, public.courses, public.course_members, public.submissions,
+  public.submission_files, public.quiz_attempts, public.quiz_answers to authenticated;
+grant select, insert, delete on public.teachers to authenticated;
+grant select, insert, update, delete on public.assignments, public.quiz_questions to authenticated;
+-- 課程只開放設定頁會用到的欄位；代碼與建立者只能由函式或伺服器更動
+grant update (name, term, join_enabled, archived_at, mentor_persona, leaderboard_enabled)
+  on public.courses to authenticated;
+
+grant execute on function
+  public.course_role(uuid), public.is_course_teacher(uuid), public.is_teacher(), public.is_platform_admin(),
+  public.create_course(text, text), public.join_course(text), public.regenerate_join_code(uuid),
+  public.set_nickname(uuid, text), public.add_co_teacher(uuid, text), public.remove_co_teacher(uuid, uuid),
+  public.set_student_removed(uuid, uuid, boolean)
+to authenticated;
 
 -- ============================================================
 -- RLS
@@ -550,7 +566,7 @@ alter table public.quiz_answers enable row level security;
 -- profiles：自己，或同課程的教師看得到（後台顯示學生 email）
 create policy profiles_select on public.profiles for select to authenticated
 using (
-  id = auth.uid()
+  id = (select auth.uid())
   or exists (
     select 1 from public.course_members m
     where m.user_id = profiles.id and public.is_course_teacher(m.course_id)
@@ -575,7 +591,7 @@ with check (public.is_course_teacher(id));
 -- course_members：學生只看得到自己那一列；教師看得到全班
 create policy members_select on public.course_members for select to authenticated
 using (
-  (user_id = auth.uid() and public.course_role(course_id) is not null)
+  (user_id = (select auth.uid()) and public.course_role(course_id) is not null)
   or public.is_course_teacher(course_id)
 );
 
@@ -593,13 +609,13 @@ using (public.is_course_teacher(course_id));
 -- submissions：自己的或該課教師；新增只能替自己、課程可見時（狀態欄位由伺服器維護）
 create policy submissions_select on public.submissions for select to authenticated
 using (
-  (user_id = auth.uid() and public.course_role(course_id) is not null)
+  (user_id = (select auth.uid()) and public.course_role(course_id) is not null)
   or public.is_course_teacher(course_id)
 );
 
 create policy submission_files_select on public.submission_files for select to authenticated
 using (
-  (user_id = auth.uid() and public.course_role(course_id) is not null)
+  (user_id = (select auth.uid()) and public.course_role(course_id) is not null)
   or public.is_course_teacher(course_id)
 );
 
@@ -609,7 +625,7 @@ using (public.is_course_teacher(course_id))
 with check (public.is_course_teacher(course_id));
 create policy quiz_attempts_select on public.quiz_attempts for select to authenticated
 using (
-  (user_id = auth.uid() and public.course_role(course_id) is not null)
+  (user_id = (select auth.uid()) and public.course_role(course_id) is not null)
   or public.is_course_teacher(course_id)
 );
 create policy quiz_answers_teacher on public.quiz_answers for select to authenticated
@@ -633,7 +649,7 @@ using (
   bucket_id = 'submissions'
   and (
     (
-      (storage.foldername(name))[2] = auth.uid()::text
+      (storage.foldername(name))[2] = (select auth.uid())::text
       and public.course_role(((storage.foldername(name))[1])::uuid) is not null
     )
     or public.is_course_teacher(((storage.foldername(name))[1])::uuid)
