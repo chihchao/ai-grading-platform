@@ -33,14 +33,18 @@ export function GradingWatcher({ submissionId, onClose }: { submissionId: string
     void refreshRow();
 
     const supabase = createClient();
+    // 名稱每次都要不同：同名頻道還在關閉時重新訂閱，套件會交回舊頻道，之後收不到任何推播
     const channel = supabase
-      .channel(`submission-${submissionId}`)
+      .channel(`submission-${submissionId}-${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "submissions", filter: `id=eq.${submissionId}` },
         () => void refreshRow(),
-      )
-      .subscribe();
+      );
+    // 要先帶上登入身分再訂閱，否則會被當成未登入者而遭拒絕
+    void supabase.realtime.setAuth().then(() => {
+      if (!cancelled) channel.subscribe();
+    });
     const timer = setInterval(refreshRow, 5000);
     return () => {
       cancelled = true;
@@ -48,6 +52,14 @@ export function GradingWatcher({ submissionId, onClose }: { submissionId: string
       void supabase.removeChannel(channel);
     };
   }, [submissionId, done]);
+
+  // AI 忙碌時繳交會放回佇列，要有人載入頁面才會繼續評分；停在這個畫面等待時就由這裡觸發
+  const queued = sub?.status === "PENDING";
+  useEffect(() => {
+    if (!queued) return;
+    const timer = setInterval(() => router.refresh(), 30_000);
+    return () => clearInterval(timer);
+  }, [queued, router]);
 
   useEffect(() => {
     if (sub?.status !== "GRADED") return;

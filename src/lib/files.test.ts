@@ -61,7 +61,13 @@ describe("ipynb 清理", () => {
 });
 
 describe("儲存檔名", () => {
-  it("去掉路徑符號、保留中文", () => {
-    expect(safeStorageName("../../期末 報告.pdf", 0)).toBe("1-_期末_報告.pdf");
+  it("去掉路徑符號，只留 Storage 接受的英數字", () => {
+    expect(safeStorageName("../../final report.pdf", 0)).toBe("1-final_report.pdf");
+    expect(safeStorageName("期末 report 報告.pdf", 1)).toBe("2-report.pdf");
+  });
+
+  it("整個檔名都是中文時改用 file", () => {
+    expect(safeStorageName("期末報告.pdf", 0)).toBe("1-file.pdf");
+    expect(safeStorageName("說明", 2)).toBe("3-file");
   });
 });

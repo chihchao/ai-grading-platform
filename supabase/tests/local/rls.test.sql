@@ -87,7 +87,7 @@ select pg_temp.check((select count(*) from public.course_members) = 1, '學生�
 -- ---------- 協同教師 ----------
 select pg_temp.act_as(:A1, 'admin@school.edu');
 select pg_temp.check_fails(format($$select public.add_co_teacher(%L, 'student1@gmail.com')$$, :'course_id'), '不在教師名單上的人不能當協同教師');
-select public.add_co_teacher(:'course_id', 'teacher2@school.edu');
+select public.add_co_teacher(:'course_id', ' Teacher2@School.edu ');
 
 select pg_temp.act_as(:A2, 'teacher2@school.edu');
 select pg_temp.check(public.is_course_teacher(:'course_id'), '協同教師有教師權限');
@@ -126,10 +126,11 @@ select pg_temp.check((select count(*) from public.submissions) = 1, '學生只�
 select pg_temp.check((select count(*) from public.submission_files) = 1, '學生只讀得到自己的檔案紀錄');
 select pg_temp.check((select count(*) from storage.objects) = 1, 'Storage：學生只讀得到自己的檔案');
 select pg_temp.check((select count(*) from public.quiz_questions) = 0, '學生讀不到測驗題目與正確答案');
-update public.submissions set ai_score = 100 where id = :'b1_sub';
+select pg_temp.check_fails($$update public.submissions set ai_score = 100$$, '學生更新分數會直接被拒絕');
 select pg_temp.check_fails($$select * from public.course_graded_submissions('00000000-0000-0000-0000-000000000000')$$, '學生不能呼叫跨學生的成績函式');
 select pg_temp.check_fails($$select * from public.claim_next_submission(1)$$, '學生不能操作評分佇列');
 update public.courses set name = 'hack';
+select pg_temp.check_fails($$update public.courses set created_by = auth.uid()$$, '課程建立者欄位不能經由 API 更動');
 
 select pg_temp.as_service();
 select pg_temp.check((select ai_score from public.submissions where id = :'b1_sub') = 60, '學生不能改自己的分數');
@@ -192,5 +193,13 @@ select pg_temp.check((select count(*) from public.claim_next_submission(2)) = 1,
 update public.submissions set grading_started_at = now() - interval '6 minutes' where user_id = :B1 and attempt_number = 2;
 select pg_temp.check(public.recover_stale_submissions() = 0, '卡住偵測回傳排隊數量');
 select pg_temp.check((select status from public.submissions where user_id = :B1 and attempt_number = 2) = 'FAILED', '卡住超過 5 分鐘改為 FAILED');
+
+-- ---------- 未登入 ----------
+grant execute on all functions in schema pg_temp to anon;
+do $$ begin execute 'grant usage on schema ' || pg_my_temp_schema()::regnamespace || ' to anon'; end $$;
+set role anon;
+select pg_temp.check_fails($$select * from public.courses$$, '未登入者讀不到課程');
+select pg_temp.check_fails($$select public.join_course('ZZZZZZ')$$, '未登入者不能呼叫函式');
+reset role;
 
 \echo 'ALL RLS TESTS PASSED'

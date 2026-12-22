@@ -27,14 +27,14 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const claims = data?.claims;
   if (!claims?.sub || typeof claims.email !== "string") return null;
 
-  const email = claims.email;
+  const email = claims.email.toLowerCase();
   const [{ data: profile }, { data: teacher }] = await Promise.all([
     supabase.from("profiles").select("display_name").eq("id", claims.sub).maybeSingle(),
     supabase.from("teachers").select("is_admin").eq("email", email).maybeSingle(),
   ]);
 
   // 只有第一位教師、且名單上還沒標成管理員時才寫入，避免每次請求都寫資料庫
-  const isFirst = Boolean(serverEnv.firstTeacherEmail) && email.toLowerCase() === serverEnv.firstTeacherEmail;
+  const isFirst = Boolean(serverEnv.firstTeacherEmail) && email === serverEnv.firstTeacherEmail;
   if (isFirst && !teacher?.is_admin) await ensureFirstTeacher(email, claims.sub);
 
   return {
