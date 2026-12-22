@@ -495,9 +495,7 @@ begin
   set status = 'FAILED',
       error_message = '評分逾時，請按「重新評分」再試一次'
   where status = 'GRADING' and grading_started_at < now() - interval '5 minutes';
-  -- 上傳到一半就離開、超過一天的草稿直接刪除
-  delete from public.submissions
-  where status = 'UPLOADING' and submitted_at < now() - interval '1 day';
+  -- 過期的上傳草稿由伺服器端清除（要連 Storage 檔案一起刪，SQL 做不到）
   select count(*) into v_pending from public.submissions where status = 'PENDING';
   return v_pending;
 end;

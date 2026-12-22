@@ -6,12 +6,14 @@ export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
   const code = searchParams.get("code");
   const next = searchParams.get("next");
-  const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/courses";
+  // 解析後仍是本站才採用，擋掉 //evil.com、/\evil.com 這類導向外站的寫法
+  const target = next?.startsWith("/") && URL.canParse(next, origin) ? new URL(next, origin) : null;
+  const safeNext = target?.origin === origin ? target : new URL("/courses", origin);
 
   if (code) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(new URL(safeNext, origin));
+    if (!error) return NextResponse.redirect(safeNext);
   }
   return NextResponse.redirect(new URL("/?error=login", origin));
 }

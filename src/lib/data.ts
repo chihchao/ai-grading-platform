@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { selectAll } from "@/lib/supabase/select-all";
 import {
   computeLeaderboard,
   computePlayerProfile,
@@ -145,10 +146,16 @@ type GradedRow = {
  */
 export const getCoursePlayers = cache(async (courseId: string) => {
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc("course_graded_submissions", { p_course_id: courseId });
-  if (error) throw new Error(error.message);
+  const rows = await selectAll<GradedRow>((from, to) =>
+    admin
+      .rpc("course_graded_submissions", { p_course_id: courseId })
+      .order("user_id")
+      .order("assignment_id")
+      .order("attempt_number")
+      .range(from, to),
+  );
   const players = new Map<string, { userId: string; nickname: string; role: string; removed: boolean; attempts: RpgAttempt[] }>();
-  for (const r of (data ?? []) as GradedRow[]) {
+  for (const r of rows) {
     const p = players.get(r.user_id) ?? { userId: r.user_id, nickname: r.nickname, role: r.role, removed: r.removed, attempts: [] };
     if (r.assignment_id && r.attempt_number !== null) {
       p.attempts.push({

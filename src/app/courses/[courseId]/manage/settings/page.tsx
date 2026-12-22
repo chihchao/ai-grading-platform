@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getCourseContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { selectAll } from "@/lib/supabase/select-all";
 import { formatBytes } from "@/lib/files";
 import { PageLoading } from "@/components/page-loading";
 import { ArchivePanel, JoinCodePanel, SettingsForm } from "./panels";
@@ -10,14 +11,11 @@ const FREE_STORAGE_BYTES = 1024 ** 3; // Supabase 免費版 1GB（SPEC 1）
 
 async function sumBytes(courseId?: string) {
   const admin = createAdminClient();
-  let total = 0;
-  for (let from = 0; ; from += 1000) {
-    let q = admin.from("submission_files").select("size_bytes").range(from, from + 999);
-    if (courseId) q = q.eq("course_id", courseId);
-    const { data } = await q;
-    for (const r of data ?? []) total += r.size_bytes;
-    if (!data || data.length < 1000) return total;
-  }
+  const rows = await selectAll<{ size_bytes: number }>((from, to) => {
+    const q = admin.from("submission_files").select("size_bytes").order("id").range(from, to);
+    return courseId ? q.eq("course_id", courseId) : q;
+  });
+  return rows.reduce((total, r) => total + r.size_bytes, 0);
 }
 
 async function Settings({ params }: { params: Promise<{ courseId: string }> }) {

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getCourseContext, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { selectAll } from "@/lib/supabase/select-all";
 import { STORAGE_BUCKET } from "@/lib/grading/queue";
 import { dbError, fail, ok, type ActionResult } from "./result";
 
@@ -149,12 +150,15 @@ export async function setArchived(courseId: string, archived: boolean, deleteFil
 
 async function deleteCourseFiles(courseId: string): Promise<ActionResult> {
   const admin = createAdminClient();
-  const { data: files, error } = await admin
-    .from("submission_files")
-    .select("storage_path")
-    .eq("course_id", courseId);
-  if (error) return fail("讀取檔案清單失敗");
-  const paths = (files ?? []).map((f) => f.storage_path);
+  let paths: string[];
+  try {
+    const files = await selectAll<{ storage_path: string }>((from, to) =>
+      admin.from("submission_files").select("storage_path").eq("course_id", courseId).order("id").range(from, to),
+    );
+    paths = files.map((f) => f.storage_path);
+  } catch {
+    return fail("讀取檔案清單失敗");
+  }
   for (let i = 0; i < paths.length; i += 500) {
     const { error: rmError } = await admin.storage.from(STORAGE_BUCKET).remove(paths.slice(i, i + 500));
     if (rmError) return fail("刪除部分檔案失敗，請再試一次");

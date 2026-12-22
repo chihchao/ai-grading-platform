@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getCourseContext } from "@/lib/auth";
 import { getAssignments } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
+import { selectAll } from "@/lib/supabase/select-all";
 import { PageLoading } from "@/components/page-loading";
 
 async function AssignmentsAdmin({ params }: { params: Promise<{ courseId: string }> }) {
@@ -12,13 +13,17 @@ async function AssignmentsAdmin({ params }: { params: Promise<{ courseId: string
   if (!ctx?.isTeacher) notFound();
   const assignments = await getAssignments(courseId);
   const supabase = await createClient();
-  const { data: subs } = await supabase
-    .from("submissions")
-    .select("assignment_id, user_id, status")
-    .eq("course_id", courseId)
-    .neq("status", "UPLOADING");
+  const subs = await selectAll<{ assignment_id: string; user_id: string; status: string }>((from, to) =>
+    supabase
+      .from("submissions")
+      .select("assignment_id, user_id, status")
+      .eq("course_id", courseId)
+      .neq("status", "UPLOADING")
+      .order("id")
+      .range(from, to),
+  );
   const stats = new Map<string, { students: Set<string>; failed: number; pending: number }>();
-  for (const s of subs ?? []) {
+  for (const s of subs) {
     const st = stats.get(s.assignment_id) ?? { students: new Set(), failed: 0, pending: 0 };
     st.students.add(s.user_id);
     if (s.status === "FAILED") st.failed++;

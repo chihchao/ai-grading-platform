@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getCourseContext, requireUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { kickQueue, STORAGE_BUCKET } from "@/lib/grading/queue";
+import { discardDrafts, kickQueue, STORAGE_BUCKET } from "@/lib/grading/queue";
 import {
   classifyFileName,
   MAX_FILE_BYTES,
@@ -64,12 +64,16 @@ export async function prepareSubmission(
   const admin = createAdminClient();
   const userId = ctx.user.id;
   // 清掉自己在這個任務上傳到一半就放棄的草稿
-  await admin
+  await discardDrafts({ assignmentId, userId });
+
+  // 介面會停用按鈕，但伺服器也要擋，避免同時送出多份消耗 AI 額度
+  const { count: inFlight } = await admin
     .from("submissions")
-    .delete()
+    .select("id", { count: "exact", head: true })
     .eq("assignment_id", assignmentId)
     .eq("user_id", userId)
-    .eq("status", "UPLOADING");
+    .in("status", ["PENDING", "GRADING"]);
+  if ((inFlight ?? 0) > 0) return fail("上一份繳交還在評分中，完成後才能再交");
 
   let submissionId: string | null = null;
   for (let tries = 0; tries < 3 && !submissionId; tries++) {
@@ -148,19 +152,22 @@ export async function finalizeSubmission(submissionId: string): Promise<ActionRe
   if (!sub || sub.user_id !== user.id) return fail("繳交紀錄不存在");
   if (sub.status !== "UPLOADING") return ok();
 
-  const { data: files } = await admin
+  const { data: files, error: filesError } = await admin
     .from("submission_files")
     .select("id, storage_path, original_name")
     .eq("submission_id", submissionId);
 
+  // 讀不到檔案清單時不能放行，否則會跳過內容檢查
+  if (filesError || !files?.length) return fail("讀取檔案紀錄失敗，請重新繳交");
+
   const rejectAll = async (reason: string) => {
-    const paths = (files ?? []).map((f) => f.storage_path);
+    const paths = files.map((f) => f.storage_path);
     if (paths.length) await admin.storage.from(STORAGE_BUCKET).remove(paths);
     await admin.from("submissions").delete().eq("id", submissionId);
     return fail(reason);
   };
 
-  for (const f of files ?? []) {
+  for (const f of files) {
     const { data: blob, error } = await admin.storage.from(STORAGE_BUCKET).download(f.storage_path);
     if (error || !blob) return rejectAll(`「${f.original_name}」沒有上傳成功，請重新繳交`);
     if (blob.size > MAX_FILE_BYTES) return rejectAll(`「${f.original_name}」超過 10MB 上限`);

@@ -149,6 +149,26 @@ export async function processQueue(): Promise<void> {
   }
 }
 
+/** 刪除上傳到一半就放棄的草稿。先刪 Storage 檔案再刪紀錄，避免留下找不到主人的檔案。 */
+export async function discardDrafts(filter: { assignmentId: string; userId: string } | { olderThan: Date }) {
+  const db = createAdminClient();
+  let q = db.from("submissions").select("id, submission_files(storage_path)").eq("status", "UPLOADING").limit(100);
+  q =
+    "olderThan" in filter
+      ? q.lt("submitted_at", filter.olderThan.toISOString())
+      : q.eq("assignment_id", filter.assignmentId).eq("user_id", filter.userId);
+  const { data, error } = await q;
+  if (error) return console.error("[grading] list drafts failed", error.message);
+  const drafts = (data ?? []) as { id: string; submission_files: { storage_path: string }[] }[];
+  if (!drafts.length) return;
+  const paths = drafts.flatMap((d) => d.submission_files.map((f) => f.storage_path));
+  if (paths.length) {
+    const { error: rmError } = await db.storage.from(STORAGE_BUCKET).remove(paths);
+    if (rmError) return console.error("[grading] remove draft files failed", rmError.message);
+  }
+  await db.from("submissions").delete().in("id", drafts.map((d) => d.id)).eq("status", "UPLOADING");
+}
+
 /** 回應送出後在背景處理佇列（SPEC 3.3）。在 Server Action 或 Route Handler 內呼叫。 */
 export function kickQueue() {
   after(async () => {
@@ -172,4 +192,5 @@ export async function recoverAndKick() {
     return;
   }
   if ((pending as number) > 0) kickQueue();
+  await discardDrafts({ olderThan: new Date(Date.now() - 24 * 60 * 60 * 1000) });
 }
