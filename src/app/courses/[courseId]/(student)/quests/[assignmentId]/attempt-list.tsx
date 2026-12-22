@@ -75,7 +75,7 @@ export function AttemptList({
               )}
 
               {(s.status === "PENDING" || s.status === "GRADING") && (
-                <p className="mt-3 text-sm text-ink-soft">AI 導師評分中，完成後重新整理頁面就會看到結果。</p>
+                <p className="mt-3 text-sm text-ink-soft">AI 導師評分中，完成後會自動更新。</p>
               )}
 
               {s.status === "FAILED" && (

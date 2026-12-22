@@ -23,8 +23,6 @@ export function XpBar({ profile }: { profile: PlayerProfile }) {
 }
 
 export function ProfileCard({ profile, nickname }: { profile: PlayerProfile; nickname: string }) {
-  const stats = Object.entries(profile.stats).sort((a, b) => b[1] - a[1]);
-  const maxStat = Math.max(50, ...stats.map(([, v]) => v));
   return (
     <section className="card p-5">
       <div className="flex items-center gap-4">
@@ -41,7 +39,17 @@ export function ProfileCard({ profile, nickname }: { profile: PlayerProfile; nic
       <div className="mt-4">
         <XpBar profile={profile} />
       </div>
+      <Achievements profile={profile} />
+    </section>
+  );
+}
 
+/** 能力值與徽章 */
+export function Achievements({ profile }: { profile: PlayerProfile }) {
+  const stats = Object.entries(profile.stats).sort((a, b) => b[1] - a[1]);
+  const maxStat = Math.max(50, ...stats.map(([, v]) => v));
+  return (
+    <>
       <h3 className="heading mt-5 mb-2 text-base">能力值</h3>
       {stats.length === 0 ? (
         <p className="text-sm text-ink-soft">完成任務後，AI 會依任務培養的能力替你加點。</p>
@@ -82,6 +90,6 @@ export function ProfileCard({ profile, nickname }: { profile: PlayerProfile; nic
           );
         })}
       </ul>
-    </section>
+    </>
   );
 }

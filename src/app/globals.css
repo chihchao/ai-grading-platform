@@ -112,3 +112,53 @@ body {
 @utility heading {
   @apply font-display tracking-wide;
 }
+
+/* 任務面板滑入：手機從底部，較寬的螢幕從右側 */
+.slide-panel {
+  animation: slide-panel 0.25s ease-out;
+  --slide-from: 0 2.5rem;
+}
+@media (width >= 40rem) {
+  .slide-panel {
+    --slide-from: 2.5rem 0;
+  }
+}
+@keyframes slide-panel {
+  from {
+    translate: var(--slide-from);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slide-panel {
+    animation: none;
+  }
+}
+
+/* 結算視窗的彩紙 */
+.confetti {
+  position: absolute;
+  top: -1rem;
+  width: 0.5rem;
+  height: 0.75rem;
+  opacity: 0;
+  animation: confetti var(--time) var(--wait) ease-in both;
+}
+@keyframes confetti {
+  0% {
+    opacity: 1;
+    transform: rotate3d(1, 1, 0, 0deg);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift), 34rem) rotate3d(1, 1, 0.4, 900deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .confetti {
+    display: none;
+  }
+}

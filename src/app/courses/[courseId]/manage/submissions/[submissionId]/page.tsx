@@ -6,7 +6,7 @@ import { getAssignments, SUBMISSION_COLUMNS, type SubmissionRow } from "@/lib/da
 import { createClient } from "@/lib/supabase/server";
 import { PageLoading } from "@/components/page-loading";
 import { RegradeButton } from "@/components/regrade-button";
-import { AttemptList } from "@/app/courses/[courseId]/quests/[assignmentId]/attempt-list";
+import { AttemptList } from "@/app/courses/[courseId]/(student)/quests/[assignmentId]/attempt-list";
 
 async function Detail({ params }: { params: Promise<{ courseId: string; submissionId: string }> }) {
   const { courseId, submissionId } = await params;

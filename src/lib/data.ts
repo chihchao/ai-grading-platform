@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { TrackedSubmission } from "@/lib/grading/tracker";
 import { selectAll } from "@/lib/supabase/select-all";
 import {
   computeLeaderboard,
@@ -121,6 +122,14 @@ export const getMySubmissions = cache(async (courseId: string, userId: string): 
     .order("submitted_at", { ascending: false });
   return (data ?? []) as SubmissionRow[];
 });
+
+/** 還在評分的繳交，交給 TrackGrading 追蹤 */
+export function gradingSubmissions(submissions: SubmissionRow[], assignments: AssignmentRow[]): TrackedSubmission[] {
+  const titles = new Map(assignments.map((a) => [a.id, a.title]));
+  return submissions
+    .filter((s) => s.status === "PENDING" || s.status === "GRADING")
+    .map((s) => ({ id: s.id, courseId: s.course_id, assignmentId: s.assignment_id, title: titles.get(s.assignment_id) ?? "任務" }));
+}
 
 /** 我在這門課的 RPG 檔案（只採計已評分的繳交） */
 export async function getMyProfile(courseId: string, userId: string) {
