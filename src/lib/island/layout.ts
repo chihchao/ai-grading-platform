@@ -80,7 +80,7 @@ export function questSpots(quests: IslandQuest[]): QuestSpot[] {
 
 export type Decoration = Point & { type: "tree" | "rock" | "flower"; size: number; turn: number; tone: number };
 
-/** 裝飾：樹與石頭種在島緣（角色走不到），花草散在島上但不擋路 */
+/** 裝飾：樹、石頭與花叢都圍在島緣，島中間留空 */
 export function decorations(questCount: number): Decoration[] {
   const R = islandRadius(questCount);
   const rnd = seeded(20261222);
@@ -99,19 +99,15 @@ export function decorations(questCount: number): Decoration[] {
       tone: rnd(),
     });
   }
-  const slots = Array.from({ length: Math.max(questCount, BASE_CAPACITY) }, (_, i) => slotPosition(i));
-  for (let i = 0; i < R * 9; i++) {
-    const a = rnd() * Math.PI * 2;
-    const r = 2 + (R - 3.2) * Math.sqrt(rnd());
-    const flower: Decoration = {
-      type: "flower",
-      x: Math.cos(a) * r,
-      z: Math.sin(a) * r,
-      size: 0.7 + rnd() * 0.6,
-      turn: rnd() * Math.PI * 2,
-      tone: rnd(),
-    };
-    if (slots.every((s, j) => j >= questCount || Math.hypot(s.x - flower.x, s.z - flower.z) > 1.15)) out.push(flower);
-  }
+  // 花叢種在相鄰兩棵樹（或石頭）的中間
+  const shore = out.map((d) => Math.atan2(d.z, d.x));
+  shore.forEach((a, i) => {
+    const next = shore[(i + 1) % shore.length];
+    const gap = (next - a + Math.PI * 2) % (Math.PI * 2);
+    if (gap * R < 1.1) return; // 太擠就不種
+    const mid = a + gap / 2;
+    const r = R - 0.78 + rnd() * 0.16;
+    out.push({ type: "flower", x: Math.cos(mid) * r, z: Math.sin(mid) * r, size: 0.95 + rnd() * 0.35, turn: rnd() * Math.PI * 2, tone: rnd() });
+  });
   return out;
 }

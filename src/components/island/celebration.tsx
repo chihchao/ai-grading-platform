@@ -82,13 +82,13 @@ function LevelUp({ world }: { world: IslandWorld }) {
   return (
     <group ref={group}>
       <mesh position={[0, 1.8, 0]}>
-        <cylinderGeometry args={[0.75, 0.9, 3.6, 10, 1, true]} />
+        <cylinderGeometry args={[0.75, 0.9, 3.6, 32, 1, true]} />
         <meshBasicMaterial ref={beam} color={GOLD} transparent opacity={0} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
       <group ref={rings}>
         {[0, 1, 2].map((i) => (
           <mesh key={i} rotation-x={Math.PI / 2}>
-            <torusGeometry args={[0.95, 0.05, 4, 10]} />
+            <torusGeometry args={[0.95, 0.05, 10, 40]} />
             <meshBasicMaterial color="#fff0b0" transparent opacity={0} depthWrite={false} />
           </mesh>
         ))}

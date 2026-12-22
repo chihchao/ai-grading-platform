@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { STATUS_TEXT, islandRadius, questSpots, type IslandQuest, type QuestSpot } from "@/lib/island/layout";
@@ -9,7 +9,8 @@ import { Avatar } from "./avatar";
 import { Building, markerHeight } from "./buildings";
 import { Celebration, type IslandCelebration } from "./celebration";
 import { Joystick } from "./joystick";
-import { Clouds, Land } from "./land";
+import { Land } from "./land";
+import { useStill } from "./scene-host";
 import { SKY, type TimeOfDay } from "./palette";
 
 const FOV = 42;
@@ -22,12 +23,6 @@ const KEYS: Record<string, Direction> = {
 };
 
 type Labels = RefObject<Map<string, HTMLButtonElement>>;
-
-function subscribeMotion(cb: () => void) {
-  const q = matchMedia("(prefers-reduced-motion: reduce)");
-  q.addEventListener("change", cb);
-  return () => q.removeEventListener("change", cb);
-}
 
 /** 每格依序：移動角色 → 擺鏡頭 → 更新標籤位置。放在場景最前面，讓其他元件讀到這一格的數值。 */
 function Director({ world, spots, radius, labels, panelOpen }: { world: IslandWorld; spots: QuestSpot[]; radius: number; labels: Labels; panelOpen: boolean }) {
@@ -160,7 +155,7 @@ export default function IslandScene({ quests, email, level, time, panelOpen = fa
   const radius = islandRadius(quests.length);
   const labels = useRef(new Map<string, HTMLButtonElement>());
   const stage = useRef<HTMLDivElement>(null);
-  const still = useSyncExternalStore(subscribeMotion, () => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const still = useStill();
   const sky = SKY[time];
 
   useEffect(() => world.setIsland(spots, radius), [world, spots, radius]);
@@ -233,27 +228,27 @@ export default function IslandScene({ quests, email, level, time, panelOpen = fa
   return (
     <div className="absolute inset-0 overflow-hidden">
       <div ref={stage} className="absolute inset-0 touch-none">
-        <Canvas flat shadows="percentage" dpr={[1, 2]} camera={{ fov: FOV, near: 0.1, far: 120 }}>
+        <Canvas flat gl={{ stencil: true }} shadows="percentage" dpr={[1, 2]} camera={{ fov: FOV, near: 0.1, far: 120 }}>
           <Director world={world} spots={spots} radius={radius} labels={labels} panelOpen={panelOpen} />
-          <color attach="background" args={[sky.sky]} />
-          <fog attach="fog" args={[sky.sky, 34, 75]} />
+          <color attach="background" args={[sky.background]} />
           <hemisphereLight args={[sky.hemi[0], sky.hemi[1], sky.hemiPower]} />
           <directionalLight
             key={radius}
-            position={[9, 15, 7]}
+            position={[-7, 16, 9]}
             color={sky.sun}
             intensity={sky.sunPower}
             castShadow
             shadow-mapSize={[2048, 2048]}
             shadow-bias={-0.0008}
-            shadow-normalBias={0.03}
+            shadow-normalBias={0.04}
+            shadow-radius={5}
+            shadow-intensity={0.6}
             shadow-camera-left={-radius - 1}
             shadow-camera-right={radius + 1}
             shadow-camera-top={radius + 1}
             shadow-camera-bottom={-radius - 1}
           />
-          <Land radius={radius} questCount={quests.length} onGround={(p) => world.walkTo(p)} />
-          <Clouds radius={radius} color={time === "day" ? "#ffffff" : "#5a679c"} />
+          <Land radius={radius} questCount={quests.length} time={time} still={still} onGround={(p) => world.walkTo(p)} />
           <Buildings world={world} spots={spots} still={still} />
           <Avatar email={email} level={level} world={world} still={still} />
           {celebration && !still && <Celebration key={celebration.id} celebration={celebration} world={world} spots={spots} />}

@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { avatarLook } from "./avatar-look";
+import { COURSE_ISLAND_R, archipelago, assignThemes, islandLinks } from "./course-island";
 import {
   AVATAR_R,
+  decorations,
   islandRadius,
   questSpots,
   slotPosition,
@@ -45,6 +47,18 @@ describe("島嶼配置", () => {
         expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(a.radius + b.radius);
         expect(Math.hypot(a.pad.x - b.x, a.pad.z - b.z)).toBeGreaterThan(b.radius + AVATAR_R);
       }
+    }
+  });
+});
+
+describe("裝飾", () => {
+  it.each([0, 15, 30])("%i 個任務時，花木都圍在島緣，中間留空", (n) => {
+    const R = islandRadius(n);
+    const items = decorations(n);
+    expect(items.filter((d) => d.type === "flower").length).toBeGreaterThan(8);
+    for (const d of items) {
+      expect(Math.hypot(d.x, d.z)).toBeGreaterThan(R - 1);
+      expect(Math.hypot(d.x, d.z)).toBeLessThan(R);
     }
   });
 });
@@ -143,5 +157,35 @@ describe("慶祝", () => {
     world.setKey("up", true);
     world.update(1 / 60);
     expect(world.player.cheer).toBe(0);
+  });
+});
+
+describe("首頁群島", () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `course-${n - i}`); // 由新到舊
+
+  it("六門課以內主題不重複，新增課程不改變既有的島", () => {
+    expect(new Set(assignThemes(ids(6))).size).toBe(6);
+    for (let n = 1; n < 15; n++) expect(assignThemes(ids(n + 1)).slice(1)).toEqual(assignThemes(ids(n)));
+  });
+
+  it.each([1, 2, 5, 6, 12, 24])("%i 座島不相撞，且全部連在一起", (n) => {
+    for (const portrait of [true, false]) {
+      const places = archipelago(assignThemes(ids(n)), portrait);
+      expect(places).toHaveLength(n);
+      places.forEach((a, i) =>
+        places.slice(i + 1).forEach((b) => expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(COURSE_ISLAND_R * 2 + 1)),
+      );
+      const reached = new Set([0]);
+      for (const { from, to } of islandLinks(places)) {
+        expect(reached.has(from)).toBe(true);
+        reached.add(to);
+      }
+      expect(reached.size).toBe(n);
+    }
+  });
+
+  it("沒有課程時不出錯", () => {
+    expect(archipelago(assignThemes([]), false)).toEqual([]);
+    expect(islandLinks([])).toEqual([]);
   });
 });

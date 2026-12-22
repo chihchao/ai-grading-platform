@@ -1,38 +1,17 @@
 "use client";
 
-import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import type { IslandQuest } from "@/lib/island/layout";
 import { useGrading } from "@/components/grading-provider";
-import { rememberView, supports3d, type CourseViewMode } from "@/lib/island/view";
+import { SceneBoundary, useNight, useSceneKey, useSupports3d } from "@/components/island/scene-host";
+import { rememberView, type CourseViewMode } from "@/lib/island/view";
 
 const IslandScene = dynamic(() => import("@/components/island/island-scene"), {
   ssr: false,
   loading: () => <p className="absolute inset-0 grid place-items-center text-ink-soft">正在前往課程島嶼…</p>,
 });
-
-const DARK = "(prefers-color-scheme: dark)";
-const subscribeDark = (cb: () => void) => {
-  const q = matchMedia(DARK);
-  q.addEventListener("change", cb);
-  return () => q.removeEventListener("change", cb);
-};
-const never = () => () => {};
-
-/** 3D 畫面載入或執行失敗時改用 2D */
-class SceneBoundary extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  componentDidCatch() {
-    this.props.onFail();
-  }
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
 
 export type IslandMenu = { id: string; icon: string; label: string; content: ReactNode };
 
@@ -67,12 +46,10 @@ export function CourseView({
   const [view, setView] = useState(initialView);
   const [failed, setFailed] = useState(false);
   const [menuId, setMenuId] = useState<string | null>(null);
-  const available = useSyncExternalStore(never, supports3d, () => true) && !failed;
-  const night = useSyncExternalStore(subscribeDark, () => matchMedia(DARK).matches, () => false);
+  const available = useSupports3d() && !failed;
+  const night = useNight();
 
-  // 離開頁面時 Next 只是把它藏起來，但 3D 畫布已被釋放，回來要用全新的一份
-  const [sceneKey, setSceneKey] = useState(0);
-  useLayoutEffect(() => () => setSceneKey((n) => n + 1), []);
+  const sceneKey = useSceneKey();
 
   const base = `/courses/${courseId}`;
   const panelOpen = pathname.startsWith(`${base}/quests/`);

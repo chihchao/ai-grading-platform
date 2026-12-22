@@ -1,78 +1,57 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
-import * as THREE from "three";
-import { decorations, type Decoration, type Point } from "@/lib/island/layout";
-import { islandRock, islandTop } from "./geometry";
-import { LAND } from "./palette";
+import { decorations, type Point } from "@/lib/island/layout";
+import { seeded } from "@/lib/island/random";
+import { blob, flowers, islandBase, tree } from "./nature";
+import { TOY, type TimeOfDay } from "./palette";
+import { Sea } from "./sea";
+import { ToyKit } from "./toy-kit";
 
-type Part = {
-  geometry: THREE.BufferGeometry;
-  /** 相對於裝飾底部的高度 */
-  y: number;
-  colors: readonly string[];
-};
+/** 島面離海面的高度 */
+const HEIGHT = 1.7;
+const PHASE = 1;
+const PETALS = ["#ffffff", "#ffffff", "#ffe08a", "#ffb7c5"];
+const PLACES = [{ x: 0, y: HEIGHT, z: 0 }];
+const PHASES = [PHASE];
+const noRaycast = () => {};
 
-const TREE: Part[] = [
-  { geometry: new THREE.CylinderGeometry(0.1, 0.15, 0.6, 5), y: 0.3, colors: ["#7a4a2a"] },
-  { geometry: new THREE.ConeGeometry(0.62, 1.05, 6), y: 0.95, colors: ["#2e9a55", "#288a4c", "#3a9f4b"] },
-  { geometry: new THREE.ConeGeometry(0.44, 0.85, 6), y: 1.5, colors: ["#3fb866", "#38ab5d", "#55bd5c"] },
-];
-const ROCK: Part[] = [{ geometry: new THREE.DodecahedronGeometry(0.34, 0), y: 0.12, colors: [LAND.stone, "#868f99", "#abb3bb"] }];
-const FLOWER: Part[] = [
-  { geometry: new THREE.ConeGeometry(0.09, 0.2, 4), y: 0.08, colors: ["#3f9c3a"] },
-  { geometry: new THREE.OctahedronGeometry(0.085, 0), y: 0.22, colors: ["#ffffff", "#ffd23f", "#ff8fab", "#b9a2ff"] },
-];
-const PARTS: Record<Decoration["type"], Part[]> = { tree: TREE, rock: ROCK, flower: FLOWER };
-
-/** 同一種零件用一次繪製畫完，減輕手機負擔 */
-function Instances({ items, part }: { items: Decoration[]; part: Part }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
-  useLayoutEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
-    const o = new THREE.Object3D();
-    const c = new THREE.Color();
-    items.forEach((d, i) => {
-      o.position.set(d.x, part.y * d.size, d.z);
-      o.rotation.y = d.turn;
-      o.scale.setScalar(d.size);
-      o.updateMatrix();
-      mesh.setMatrixAt(i, o.matrix);
-      mesh.setColorAt(i, c.set(part.colors[Math.floor(d.tone * part.colors.length)]));
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.computeBoundingSphere();
-  }, [items, part]);
-  return (
-    <instancedMesh key={items.length} ref={ref} args={[part.geometry, undefined, items.length]} castShadow receiveShadow>
-      <meshLambertMaterial flatShading />
-    </instancedMesh>
-  );
+/** 島體、廣場與所有花木合成一個幾何，一次畫完 */
+function buildLand(radius: number, questCount: number) {
+  const k = new ToyKit();
+  const rnd = seeded(41);
+  islandBase(k, radius, PHASE, HEIGHT, rnd);
+  // 中央廣場
+  k.add(blob(1.75, 2.4, [{ offset: -0.05, y: 0.03 }, { offset: 0, y: 0 }], 48), TOY.path, undefined, { shade: 0 });
+  k.cyl(0.95, 1, 0.04, TOY.wall, [0, 0.01, 0], { shade: 0 }, 32);
+  for (const d of decorations(questCount)) {
+    if (d.type === "tree") tree(k, [d.x, 0, d.z], d.size * 1.15, d.tone);
+    else if (d.type === "flower") flowers(k, [d.x, 0, d.z], d.turn, PETALS[Math.floor(d.tone * PETALS.length)], d.size * 1.25);
+    else if (d.tone < 0.5) k.ball(0.3 * d.size, TOY.stone, [d.x, 0.1, d.z], { s: [1.25, 0.75, 1], r: [0, d.turn, 0] });
+    else {
+      k.ball(0.32 * d.size, TOY.leaf, [d.x, 0.2, d.z]);
+      k.ball(0.22 * d.size, TOY.leafLight, [d.x + 0.25, 0.14, d.z + 0.1]);
+    }
+  }
+  return k.build();
 }
 
-function Decorations({ questCount }: { questCount: number }) {
-  const groups = useMemo(() => {
-    const all = decorations(questCount);
-    return (Object.keys(PARTS) as Decoration["type"][]).map((type) => ({ type, items: all.filter((d) => d.type === type) }));
-  }, [questCount]);
-  return groups.flatMap(({ type, items }) =>
-    PARTS[type].map((part, i) => <Instances key={`${type}${i}`} items={items} part={part} />),
-  );
-}
-
-export function Land({ radius, questCount, onGround }: { radius: number; questCount: number; onGround: (p: Point) => void }) {
-  const top = useMemo(() => islandTop(radius), [radius]);
-  const rock = useMemo(() => islandRock(radius), [radius]);
-  useEffect(
-    () => () => {
-      top.dispose();
-      rock.dispose();
-    },
-    [top, rock],
-  );
+export function Land({
+  radius,
+  questCount,
+  time,
+  still,
+  onGround,
+}: {
+  radius: number;
+  questCount: number;
+  time: TimeOfDay;
+  still: boolean;
+  onGround: (p: Point) => void;
+}) {
+  const geometry = useMemo(() => buildLand(radius, questCount), [radius, questCount]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
   const click = (e: ThreeEvent<MouseEvent>) => {
     if (e.delta > 6) return; // 拖曳視角，不是點擊
     e.stopPropagation();
@@ -80,41 +59,17 @@ export function Land({ radius, questCount, onGround }: { radius: number; questCo
   };
   return (
     <group>
-      <mesh geometry={top} receiveShadow onClick={click}>
-        <meshLambertMaterial vertexColors flatShading />
+      <mesh geometry={geometry} castShadow receiveShadow raycast={noRaycast}>
+        <meshLambertMaterial vertexColors />
       </mesh>
-      <mesh geometry={rock}>
-        <meshLambertMaterial vertexColors flatShading />
+      {/* 點地面用簡單的圓面，不必逐一比對花木 */}
+      <mesh rotation-x={-Math.PI / 2} onClick={click}>
+        <circleGeometry args={[radius, 32]} />
+        <meshBasicMaterial visible={false} />
       </mesh>
-      {/* 中央廣場 */}
-      <mesh position={[0, 0.03, 0]} receiveShadow>
-        <cylinderGeometry args={[1.5, 1.6, 0.06, 8]} />
-        <meshLambertMaterial color={LAND.path} flatShading />
-      </mesh>
-      <mesh position={[0, 0.045, 0]} rotation-y={0.4} receiveShadow>
-        <cylinderGeometry args={[0.95, 0.95, 0.06, 8]} />
-        <meshLambertMaterial color="#e8dcbd" flatShading />
-      </mesh>
-      <Decorations questCount={questCount} />
+      <group position-y={-HEIGHT}>
+        <Sea places={PLACES} phases={PHASES} extent={radius} radius={radius} time={time} still={still} />
+      </group>
     </group>
   );
-}
-
-const PUFFS = [
-  [0, 0, 0, 1],
-  [0.95, -0.12, 0.1, 0.7],
-  [-0.9, -0.15, -0.1, 0.75],
-] as const;
-
-export function Clouds({ radius, color }: { radius: number; color: string }) {
-  return [0.4, 2.3, 4.2].map((a, i) => (
-    <group key={a} position={[Math.cos(a) * (radius + 6), 1.5 + i * 1.6, Math.sin(a) * (radius + 6)]} rotation-y={Math.PI / 2 - a}>
-      {PUFFS.map(([x, y, z, s]) => (
-        <mesh key={x} position={[x, y, z]} scale={[s, s * 0.6, s * 0.8]}>
-          <icosahedronGeometry args={[1, 1]} />
-          <meshLambertMaterial color={color} flatShading />
-        </mesh>
-      ))}
-    </group>
-  ));
 }

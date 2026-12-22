@@ -2,70 +2,95 @@
 
 import { useRef, type ReactNode } from "react";
 import { useFrame, type ThreeElements } from "@react-three/fiber";
-import type * as THREE from "three";
-import type { QuestLine, QuestSpot, QuestStatus } from "@/lib/island/layout";
+import * as THREE from "three";
+import type { QuestKind, QuestLine, QuestSpot, QuestStatus } from "@/lib/island/layout";
 import type { IslandWorld } from "@/lib/island/world";
-import { CRYSTAL, PRISM_ROOF, SHARD } from "./geometry";
-import { GOLD, GREY, LAND } from "./palette";
+import { DIAMOND, LONG_CRYSTAL } from "./geometry";
+import { GOLD, GREY, TOY } from "./palette";
+import { ToyKit } from "./toy-kit";
 
 type Vec3 = [number, number, number];
 
-/** 平塗色塊；closed 時一律變灰 */
+/** 單色的圓潤零件 */
 function Block({ color, children, ...props }: { color: string; children?: ReactNode } & Omit<ThreeElements["mesh"], "children">) {
   return (
     <mesh castShadow receiveShadow {...props}>
       {children}
-      <meshLambertMaterial color={color} flatShading />
+      <meshLambertMaterial color={color} />
+    </mesh>
+  );
+}
+
+const luminance = new THREE.Color();
+const HSL = { h: 0, s: 0, l: 0 };
+/** 任務關閉時整棟變灰，仍保留明暗 */
+const grey = (color: string) => `#${luminance.set(color).getHSL(HSL) && luminance.setHSL(0.1, 0.03, 0.35 + HSL.l * 0.4).getHexString()}`;
+
+const models = new Map<string, THREE.BufferGeometry>();
+/** 同款建築共用一份幾何，第一次用到才建立 */
+function model(name: string, closed: boolean, build: (k: ToyKit) => void): THREE.BufferGeometry {
+  const key = `${name}-${closed}`;
+  let geometry = models.get(key);
+  if (!geometry) {
+    const k = new ToyKit(closed ? grey : undefined);
+    build(k);
+    geometry = k.build();
+    models.set(key, geometry);
+  }
+  return geometry;
+}
+
+function Model({ geometry }: { geometry: THREE.BufferGeometry }) {
+  return (
+    <mesh geometry={geometry} castShadow receiveShadow>
+      <meshLambertMaterial vertexColors />
     </mesh>
   );
 }
 
 // ---------- 上傳型：水晶 ----------
 
-const CRYSTAL_COLOR: Record<QuestLine, string> = { main: "#3f8cff", side: "#e05cc0" };
-const GLOW: Record<QuestStatus, number> = { todo: 0.12, grading: 0.4, completed: 0.55, perfect: 0.5, closed: 0 };
+const CRYSTAL_COLOR: Record<QuestLine, string> = { main: "#4f9fe8", side: "#ee7fc0" };
+const GLOW: Record<QuestStatus, number> = { todo: 0.12, grading: 0.4, completed: 0.42, perfect: 0.35, closed: 0 };
 
-type Shard = { at: Vec3; tilt: Vec3; size: number };
-const MAIN_SHARDS: Shard[] = [
-  { at: [0.42, 0, 0.12], tilt: [0.1, 0, -0.42], size: 1.05 },
-  { at: [-0.4, 0, 0.2], tilt: [0.2, 0.6, 0.45], size: 0.85 },
-  { at: [-0.18, 0, -0.42], tilt: [-0.45, 0, 0.18], size: 1.1 },
-  { at: [0.3, 0, -0.34], tilt: [-0.4, 0.4, -0.4], size: 0.7 },
-  { at: [0.12, 0, 0.46], tilt: [0.5, 0.2, -0.1], size: 0.6 },
+type Gem = { at: Vec3; tilt: Vec3; size: number };
+/** 主線：長菱形，尖底插在石座裡，旁邊兩顆小的 */
+const LONG_GEMS: Gem[] = [
+  { at: [0, -0.12, 0], tilt: [0, 0, 0], size: 1.05 },
+  { at: [0.36, -0.08, 0.2], tilt: [0.18, 0.3, -0.32], size: 0.44 },
+  { at: [-0.34, -0.08, 0.16], tilt: [0.15, 0.6, 0.36], size: 0.36 },
 ];
-const SIDE_SHARDS: Shard[] = [
-  { at: [0, 0, 0], tilt: [0, 0, 0.05], size: 1.15 },
-  { at: [0.24, 0, 0.1], tilt: [0.2, 0, -0.6], size: 0.95 },
-  { at: [-0.24, 0, 0.08], tilt: [0.15, 0.5, 0.65], size: 0.9 },
-  { at: [0.05, 0, -0.26], tilt: [-0.65, 0, -0.1], size: 0.85 },
-  { at: [0.04, 0, 0.3], tilt: [0.8, 0.3, 0], size: 0.65 },
-];
+/** 支線：一顆鑽石，尖底立在石座上 */
+const DIAMOND_GEMS: Gem[] = [{ at: [0, 0.02, 0], tilt: [0.1, 0, 0.08], size: 1.05 }];
+
+/** 圓潤的石座，旁邊散著小石頭與草叢 */
+function crystalBase(k: ToyKit, line: QuestLine) {
+  const r = line === "main" ? 0.66 : 0.54;
+  k.cyl(r * 0.86, r, 0.18, TOY.stone, [0, 0, 0], undefined, 28);
+  k.cyl(r * 0.74, r * 0.8, 0.05, "#c4c6c0", [0, 0.16, 0], undefined, 28);
+  k.ball(0.17, TOY.stone, [r * 0.85, 0.07, r * 0.5], { s: [1.2, 0.8, 1] });
+  k.ball(0.12, TOY.stone, [-r * 0.95, 0.05, r * 0.35], { s: [1.2, 0.8, 1] });
+  k.ball(0.17, TOY.leaf, [-r * 0.75, 0.1, -r * 0.65]);
+  k.ball(0.12, TOY.leafLight, [-r * 0.45, 0.08, -r * 0.95]);
+}
 
 function Crystal({ line, status, still }: { line: QuestLine; status: QuestStatus; still: boolean }) {
   const group = useRef<THREE.Group>(null);
   const color = status === "perfect" ? GOLD : status === "closed" ? GREY : CRYSTAL_COLOR[line];
-  const shards = line === "main" ? MAIN_SHARDS : SIDE_SHARDS;
+  const gems = line === "main" ? LONG_GEMS : DIAMOND_GEMS;
   useFrame(({ clock }) => {
     const pulse = status === "grading" && !still ? Math.sin(clock.elapsedTime * 4) * 0.3 : 0;
     group.current?.children.forEach((m) => {
       ((m as THREE.Mesh).material as THREE.MeshLambertMaterial).emissiveIntensity = GLOW[status] + pulse;
     });
   });
-  const material = <meshLambertMaterial color={color} emissive={color} emissiveIntensity={GLOW[status]} flatShading />;
   return (
     <>
-      <Block color={LAND.stone} position={[0, 0.06, 0]} rotation-y={0.3}>
-        <cylinderGeometry args={line === "main" ? [0.62, 0.74, 0.2, 7] : [0.5, 0.6, 0.16, 7]} />
-      </Block>
+      <Model geometry={model(`base-${line}`, status === "closed", (k) => crystalBase(k, line))} />
       <group ref={group} position={[0, 0.1, 0]}>
-        {line === "main" && (
-          <mesh geometry={CRYSTAL} castShadow>
-            {material}
-          </mesh>
-        )}
-        {shards.map((s, i) => (
-          <mesh key={i} geometry={SHARD} position={s.at} rotation={s.tilt} scale={s.size} castShadow>
-            {material}
+        {gems.map((g, i) => (
+          <mesh key={i} geometry={line === "main" ? LONG_CRYSTAL : DIAMOND} position={g.at} rotation={g.tilt} scale={g.size} castShadow>
+            <meshLambertMaterial color={color} emissive={color} emissiveIntensity={GLOW[status]} flatShading />
           </mesh>
         ))}
       </group>
@@ -75,120 +100,150 @@ function Crystal({ line, status, still }: { line: QuestLine; status: QuestStatus
 
 // ---------- 測驗型：房子與風車 ----------
 
-function House({ closed }: { closed: boolean }) {
-  const c = (color: string) => (closed ? GREY : color);
+function house(k: ToyKit) {
+  k.box(1.55, 0.12, 1.4, TOY.wall, [0, 0, 0]);
+  k.box(1.3, 1.1, 1.15, TOY.cream, [0, 0.1, 0]);
+  k.box(1.42, 0.1, 1.27, TOY.wall, [0, 1.14, 0]);
+  k.add(new THREE.ConeGeometry(1.12, 0.85, 4).toNonIndexed(), TOY.orange, [0, 1.66, 0], { r: [0, Math.PI / 4, 0], s: [1.03, 1, 0.94], flat: true });
+  k.box(0.22, 0.62, 0.22, TOY.cream, [0.4, 1.35, -0.2]);
+  k.box(0.28, 0.08, 0.28, TOY.orange, [0.4, 1.95, -0.2]);
+  k.box(0.4, 0.66, 0.08, TOY.darkWood, [0, 0.12, 0.57]);
+  k.ball(0.035, TOY.gold, [0.12, 0.45, 0.63]);
+  k.add(new THREE.CylinderGeometry(0.3, 0.3, 0.54, 20, 1, false, 0, Math.PI), TOY.green, [0, 0.8, 0.57], { r: [0, 0, Math.PI / 2], s: [0.7, 1, 1] });
+  for (const x of [-0.44, 0.44]) {
+    k.box(0.32, 0.38, 0.05, TOY.wood, [x, 0.53, 0.57]);
+    k.box(0.34, 0.1, 0.14, TOY.wood, [x, 0.4, 0.63]);
+    for (const dx of [-0.09, 0, 0.09]) k.ball(0.06, TOY.leaf, [x + dx, 0.52, 0.64]);
+  }
+}
+
+function HouseModel({ closed }: { closed: boolean }) {
   return (
     <>
-      <Block color={c("#b9a483")} position={[0, 0.06, 0]}>
-        <boxGeometry args={[1.5, 0.12, 1.35]} />
-      </Block>
-      <Block color={c("#f0cf96")} position={[0, 0.65, 0]}>
-        <boxGeometry args={[1.3, 1.1, 1.15]} />
-      </Block>
-      <Block color={c("#d2503c")} position={[0, 1.65, 0]} rotation-y={Math.PI / 4} geometry={PRISM_ROOF} />
-      <Block color={c("#9c5b45")} position={[0.4, 1.75, -0.2]}>
-        <boxGeometry args={[0.2, 0.7, 0.2]} />
-      </Block>
-      <Block color={c("#6e4227")} position={[0, 0.45, 0.59]}>
-        <boxGeometry args={[0.4, 0.7, 0.06]} />
-      </Block>
+      <Model geometry={model("house", closed, house)} />
       {[-0.44, 0.44].map((x) => (
-        <mesh key={x} position={[x, 0.75, 0.585]}>
-          <boxGeometry args={[0.24, 0.28, 0.04]} />
-          <meshLambertMaterial color={c("#ffe9a3")} emissive="#ffb84d" emissiveIntensity={closed ? 0 : 0.45} flatShading />
+        <mesh key={x} position={[x, 0.74, 0.59]}>
+          <boxGeometry args={[0.22, 0.26, 0.04]} />
+          <meshLambertMaterial color={closed ? GREY : "#ffe9a3"} emissive="#ffb84d" emissiveIntensity={closed ? 0 : 0.35} />
         </mesh>
       ))}
     </>
   );
 }
 
-function Windmill({ closed, still }: { closed: boolean; still: boolean }) {
-  const blades = useRef<THREE.Group>(null);
-  const c = (color: string) => (closed ? GREY : color);
+function mill(k: ToyKit) {
+  k.cyl(0.68, 0.74, 0.14, TOY.wall, [0, 0, 0], undefined, 32);
+  k.cyl(0.38, 0.58, 1.7, TOY.cream, [0, 0.1, 0], undefined, 32);
+  k.cyl(0.47, 0.49, 0.1, TOY.wall, [0, 1.76, 0], undefined, 32);
+  k.add(new THREE.SphereGeometry(0.46, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), TOY.green, [0, 1.84, 0], { s: [1, 1.15, 1] });
+  k.ball(0.08, TOY.gold, [0, 2.4, 0]);
+  k.box(0.34, 0.58, 0.1, TOY.darkWood, [0, 0.12, 0.53], { r: [-0.1, 0, 0] });
+  k.add(new THREE.CylinderGeometry(0.25, 0.25, 0.44, 20, 1, false, 0, Math.PI), TOY.orange, [0, 0.72, 0.5], { r: [0, 0, Math.PI / 2], s: [0.7, 1, 1] });
+  k.disc(0.13, 0.08, TOY.wood, [0, 1.18, 0.45]);
+  k.disc(0.09, 0.11, TOY.glass, [0, 1.18, 0.45]);
+}
+
+function blades(k: ToyKit) {
+  k.cyl(0.1, 0.1, 0.34, TOY.darkWood, [0, -0.17, 0], { r: [Math.PI / 2, 0, 0] });
+  k.ball(0.12, TOY.gold, [0, 0, 0.17]);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    const put = (x: number, y: number): Vec3 => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), 0.08];
+    const bar = (w: number, h: number, d: number, color: string, x: number, y: number) =>
+      k.add(new THREE.BoxGeometry(w, h, d), color, put(x, y), { r: [0, 0, a], shade: 0.05 });
+    bar(0.07, 1, 0.06, TOY.wood, 0, 0.55);
+    bar(0.27, 0.72, 0.035, "#fff8e6", 0.16, 0.66);
+    for (const y of [0.32, 0.66, 1]) bar(0.3, 0.045, 0.055, TOY.wood, 0.15, y);
+  }
+}
+
+function WindmillModel({ closed, still }: { closed: boolean; still: boolean }) {
+  const spin = useRef<THREE.Group>(null);
   useFrame((_, dt) => {
-    if (blades.current && !still && !closed) blades.current.rotation.z -= Math.min(dt, 0.05) * 0.9;
+    if (spin.current && !still && !closed) spin.current.rotation.z -= Math.min(dt, 0.05) * 0.9;
   });
   return (
     <>
-      <Block color={c("#b9a483")} position={[0, 0.06, 0]}>
-        <cylinderGeometry args={[0.66, 0.72, 0.14, 8]} />
-      </Block>
-      <Block color={c("#f6ecd8")} position={[0, 0.95, 0]} rotation-y={Math.PI / 8}>
-        <cylinderGeometry args={[0.38, 0.6, 1.7, 8]} />
-      </Block>
-      <Block color={c("#2f7f9e")} position={[0, 2.08, 0]} rotation-y={Math.PI / 8}>
-        <coneGeometry args={[0.55, 0.6, 8]} />
-      </Block>
-      <Block color={c("#6e4227")} position={[0, 0.42, 0.53]} rotation-x={-0.12}>
-        <boxGeometry args={[0.32, 0.58, 0.08]} />
-      </Block>
-      <group ref={blades} position={[0, 1.72, 0.62]} rotation-z={0.4}>
-        <Block color={c("#6e4227")} rotation-x={Math.PI / 2}>
-          <cylinderGeometry args={[0.1, 0.1, 0.34, 6]} />
-        </Block>
-        {[0, 1, 2, 3].map((i) => (
-          <group key={i} rotation-z={(i * Math.PI) / 2}>
-            <Block color={c("#8a5a3b")} position={[0, 0.52, 0.06]}>
-              <boxGeometry args={[0.06, 0.95, 0.05]} />
-            </Block>
-            <Block color={c("#f2b134")} position={[0.14, 0.62, 0.06]}>
-              <boxGeometry args={[0.24, 0.7, 0.03]} />
-            </Block>
-          </group>
-        ))}
+      <Model geometry={model("mill", closed, mill)} />
+      <group ref={spin} position={[0, 1.72, 0.58]} rotation-z={0.4}>
+        <Model geometry={model("blades", closed, blades)} />
       </group>
     </>
   );
 }
 
-// ---------- 狀態標記 ----------
+export function QuestModel({ kind, line, status, still }: { kind: QuestKind; line: QuestLine; status: QuestStatus; still: boolean }) {
+  const closed = status === "closed";
+  if (kind === "upload") return <Crystal line={line} status={status} still={still} />;
+  return line === "main" ? <HouseModel closed={closed} /> : <WindmillModel closed={closed} still={still} />;
+}
+
+// ---------- 狀態標記（圓潤的小圖示） ----------
+
+function starShape() {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+    const r = i % 2 ? 0.13 : 0.27;
+    if (i) shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    else shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  return new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 3 }).translate(0, 0, -0.04);
+}
+const STAR = starShape();
 
 function Marker({ status }: { status: QuestStatus }) {
   if (status === "todo") {
     return (
       <>
-        <Block color="#ffd23f" position={[0, 0.3, 0]}>
-          <cylinderGeometry args={[0.13, 0.07, 0.4, 5]} />
+        <Block color="#ffd23f" position={[0, 0.34, 0]}>
+          <cylinderGeometry args={[0.12, 0.065, 0.32, 16]} />
+        </Block>
+        <Block color="#ffd23f" position={[0, 0.5, 0]}>
+          <sphereGeometry args={[0.12, 16, 12]} />
         </Block>
         <Block color="#ffd23f">
-          <octahedronGeometry args={[0.1, 0]} />
+          <sphereGeometry args={[0.09, 16, 12]} />
         </Block>
       </>
     );
   }
   if (status === "grading") {
-    return [0.36, 0.1].map((y, i) => (
-      <Block key={y} color="#5cc8f2" position={[0, y, 0]} rotation-x={i ? 0 : Math.PI}>
-        <coneGeometry args={[0.17, 0.26, 5]} />
-      </Block>
-    ));
+    return (
+      <>
+        {[0.34, 0.12].map((y, i) => (
+          <Block key={y} color="#7ccdf0" position={[0, y, 0]} rotation-x={i ? 0 : Math.PI}>
+            <coneGeometry args={[0.15, 0.24, 20]} />
+          </Block>
+        ))}
+        {[0.48, -0.02].map((y) => (
+          <Block key={y} color={TOY.wood} position={[0, y, 0]}>
+            <cylinderGeometry args={[0.18, 0.18, 0.05, 20]} />
+          </Block>
+        ))}
+      </>
+    );
   }
   if (status === "completed") {
     return (
       <>
-        <Block color="#39c46b" position={[-0.11, 0.14, 0]} rotation-z={0.75}>
-          <boxGeometry args={[0.1, 0.26, 0.1]} />
+        <Block color="#55b85f" position={[-0.11, 0.14, 0]} rotation-z={0.75}>
+          <capsuleGeometry args={[0.06, 0.16, 6, 14]} />
         </Block>
-        <Block color="#39c46b" position={[0.09, 0.22, 0]} rotation-z={-0.65}>
-          <boxGeometry args={[0.1, 0.46, 0.1]} />
+        <Block color="#55b85f" position={[0.08, 0.22, 0]} rotation-z={-0.65}>
+          <capsuleGeometry args={[0.06, 0.36, 6, 14]} />
         </Block>
       </>
     );
   }
-  if (status === "perfect") {
-    return (
-      <Block color={GOLD} position={[0, 0.24, 0]} scale={[1, 1.25, 1]}>
-        <octahedronGeometry args={[0.24, 0]} />
-      </Block>
-    );
-  }
+  if (status === "perfect") return <Block color={GOLD} position={[0, 0.24, 0]} geometry={STAR} />;
   return (
     <>
-      <Block color="#6d727b" position={[0, 0.1, 0]}>
-        <boxGeometry args={[0.32, 0.26, 0.14]} />
+      <Block color="#7d8186" position={[0, 0.1, 0]} rotation-x={Math.PI / 2}>
+        <capsuleGeometry args={[0.15, 0.05, 6, 18]} />
       </Block>
-      <Block color="#6d727b" position={[0, 0.23, 0]}>
-        <torusGeometry args={[0.1, 0.03, 4, 6, Math.PI]} />
+      <Block color="#7d8186" position={[0, 0.22, 0]}>
+        <torusGeometry args={[0.1, 0.03, 10, 18, Math.PI]} />
       </Block>
     </>
   );
@@ -197,7 +252,7 @@ function Marker({ status }: { status: QuestStatus }) {
 // ---------- 建築＋石板 ----------
 
 const HEIGHT = { upload: { main: 2.4, side: 1.25 }, quiz: { main: 2.15, side: 2.75 } } as const;
-const PAD_COLOR = { upload: CRYSTAL_COLOR, quiz: { main: "#e8744f", side: "#3c9cc0" } } as const;
+const PAD_COLOR = { upload: CRYSTAL_COLOR, quiz: { main: TOY.orange, side: TOY.green } } as const;
 
 export function markerHeight({ quest, scale }: QuestSpot): number {
   return HEIGHT[quest.kind][quest.line] * scale + 0.3;
@@ -252,26 +307,28 @@ export function Building({ spot, world, still }: { spot: QuestSpot; world: Islan
         }}
       >
         <group ref={body} scale={spot.scale}>
-          {quest.kind === "upload" ? (
-            <Crystal line={quest.line} status={quest.status} still={still} />
-          ) : quest.line === "main" ? (
-            <House closed={closed} />
-          ) : (
-            <Windmill closed={closed} still={still} />
-          )}
+          <QuestModel kind={quest.kind} line={quest.line} status={quest.status} still={still} />
         </group>
       </group>
       <group ref={marker} position={[spot.x, top, spot.z]} rotation-y={spot.rotation}>
         <Marker status={quest.status} />
       </group>
-      <mesh position={[spot.pad.x, 0.04, spot.pad.z]} rotation-y={spot.rotation} receiveShadow>
-        <cylinderGeometry args={[0.42, 0.48, 0.08, quest.kind === "upload" ? 6 : 8]} />
+      {/* 建築前的小徑與觸發用的踏板 */}
+      <mesh position={[(spot.x + spot.pad.x) / 2, 0.012, (spot.z + spot.pad.z) / 2]} rotation={[-Math.PI / 2, 0, spot.rotation]} scale={[spot.radius + 0.3, spot.radius + 0.75, 1]} receiveShadow>
+        <circleGeometry args={[1, 36]} />
+        <meshLambertMaterial color={TOY.path} />
+      </mesh>
+      <mesh position={[spot.pad.x, 0.035, spot.pad.z]} receiveShadow>
+        <cylinderGeometry args={[0.46, 0.5, 0.07, 32]} />
+        <meshLambertMaterial color={TOY.wood} />
+      </mesh>
+      <mesh position={[spot.pad.x, 0.06, spot.pad.z]} receiveShadow>
+        <cylinderGeometry args={[0.37, 0.39, 0.06, 32]} />
         <meshLambertMaterial
           ref={glow}
           color={closed ? GREY : PAD_COLOR[quest.kind][quest.line]}
           emissive={closed ? GREY : PAD_COLOR[quest.kind][quest.line]}
           emissiveIntensity={padGlow}
-          flatShading
         />
       </mesh>
     </group>

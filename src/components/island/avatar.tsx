@@ -11,7 +11,7 @@ const INK = "#23202b";
 const SIDES = [-1, 1] as const;
 
 function Mat({ color, glow = 0 }: { color: string; glow?: number }) {
-  return <meshLambertMaterial color={color} emissive={color} emissiveIntensity={glow} flatShading />;
+  return <meshLambertMaterial color={color} emissive={color} emissiveIntensity={glow} />;
 }
 
 function Ears({ look }: { look: AvatarLook }) {
@@ -19,7 +19,7 @@ function Ears({ look }: { look: AvatarLook }) {
   if (look.ears === "tuft") {
     return [-0.12, 0, 0.12].map((x) => (
       <mesh key={x} position={[x, 1.06, 0]} rotation-z={-x * 3} castShadow>
-        <coneGeometry args={[0.07, 0.24, 4]} />
+        <coneGeometry args={[0.07, 0.24, 14]} />
         <Mat color={look.accent} />
       </mesh>
     ));
@@ -28,36 +28,36 @@ function Ears({ look }: { look: AvatarLook }) {
     <group key={s} position={[s * 0.27, 0.95, 0]} rotation-z={-s * 0.3}>
       {look.ears === "cat" && (
         <mesh castShadow>
-          <coneGeometry args={[0.15, 0.3, 4]} />
+          <coneGeometry args={[0.15, 0.3, 20]} />
           <Mat color={look.body} />
         </mesh>
       )}
       {look.ears === "bear" && (
         <mesh castShadow>
-          <icosahedronGeometry args={[0.15, 0]} />
+          <sphereGeometry args={[0.15, 20, 14]} />
           <Mat color={look.body} />
         </mesh>
       )}
       {look.ears === "bunny" && (
         <mesh position={[0, 0.2, 0]} castShadow>
-          <cylinderGeometry args={[0.06, 0.1, 0.55, 5]} />
+          <capsuleGeometry args={[0.09, 0.38, 8, 16]} />
           <Mat color={look.body} />
         </mesh>
       )}
       {look.ears === "horns" && (
         <mesh castShadow>
-          <coneGeometry args={[0.08, 0.3, 5]} />
+          <coneGeometry args={[0.08, 0.3, 16]} />
           <Mat color="#f4ead8" />
         </mesh>
       )}
       {look.ears === "antenna" && (
         <>
           <mesh position={[0, 0.1, 0]}>
-            <cylinderGeometry args={[0.02, 0.02, 0.32, 4]} />
+            <cylinderGeometry args={[0.02, 0.02, 0.32, 8]} />
             <Mat color={INK} />
           </mesh>
           <mesh position={[0, 0.3, 0]}>
-            <octahedronGeometry args={[0.08, 0]} />
+            <sphereGeometry args={[0.08, 16, 12]} />
             <Mat color={look.accent} glow={0.4} />
           </mesh>
         </>
@@ -70,14 +70,14 @@ function Eye({ kind }: { kind: AvatarLook["eyes"] }) {
   if (kind === "happy") {
     return SIDES.map((s) => (
       <mesh key={s} position={[s * 0.035, 0, 0]} rotation-z={s * 0.7}>
-        <boxGeometry args={[0.04, 0.12, 0.04]} />
+        <capsuleGeometry args={[0.02, 0.09, 4, 8]} />
         <Mat color={INK} />
       </mesh>
     ));
   }
   return (
-    <mesh>
-      <boxGeometry args={kind === "tall" ? [0.08, 0.17, 0.04] : [0.1, 0.1, 0.04]} />
+    <mesh scale={kind === "tall" ? [0.045, 0.09, 0.03] : [0.055, 0.055, 0.03]}>
+      <sphereGeometry args={[1, 16, 12]} />
       <Mat color={INK} />
     </mesh>
   );
@@ -90,12 +90,12 @@ function Accessories({ level }: { level: number }) {
       {level >= 12 ? (
         <group position={[0, 1.12, 0]}>
           <mesh castShadow>
-            <cylinderGeometry args={[0.27, 0.24, 0.14, 6]} />
+            <cylinderGeometry args={[0.27, 0.24, 0.14, 28]} />
             <Mat color={GOLD} glow={0.15} />
           </mesh>
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <mesh key={i} position={[Math.sin((i * Math.PI) / 3) * 0.23, 0.14, Math.cos((i * Math.PI) / 3) * 0.23]} castShadow>
-              <coneGeometry args={[0.07, 0.2, 4]} />
+              <coneGeometry args={[0.07, 0.2, 14]} />
               <Mat color={GOLD} glow={0.15} />
             </mesh>
           ))}
@@ -103,27 +103,27 @@ function Accessories({ level }: { level: number }) {
       ) : level >= 5 ? (
         <group position={[0, 1.02, 0]} rotation-z={-0.1}>
           <mesh castShadow>
-            <cylinderGeometry args={[0.46, 0.46, 0.06, 8]} />
+            <cylinderGeometry args={[0.45, 0.47, 0.06, 32]} />
             <Mat color="#5a43b0" />
           </mesh>
           <mesh position={[0, 0.34, 0]} castShadow>
-            <coneGeometry args={[0.28, 0.66, 6]} />
+            <coneGeometry args={[0.28, 0.66, 28]} />
             <Mat color="#6b52c8" />
           </mesh>
           <mesh position={[0, 0.2, 0.25]}>
-            <octahedronGeometry args={[0.07, 0]} />
+            <sphereGeometry args={[0.06, 16, 12]} />
             <Mat color={GOLD} glow={0.4} />
           </mesh>
         </group>
       ) : level >= 3 ? (
         <group position={[0, 1.08, 0]}>
           <mesh>
-            <cylinderGeometry args={[0.02, 0.03, 0.2, 4]} />
+            <cylinderGeometry args={[0.02, 0.03, 0.2, 10]} />
             <Mat color="#2e9a55" />
           </mesh>
           {SIDES.map((s) => (
             <mesh key={s} position={[s * 0.1, 0.12, 0]} rotation-z={s * 0.4} scale={[1.5, 0.4, 0.8]}>
-              <octahedronGeometry args={[0.1, 0]} />
+              <sphereGeometry args={[0.09, 16, 12]} />
               <Mat color="#58c86a" />
             </mesh>
           ))}
@@ -132,18 +132,18 @@ function Accessories({ level }: { level: number }) {
       {level >= 8 && (
         <>
           <mesh position={[0, 0.36, 0]} rotation-x={Math.PI / 2}>
-            <torusGeometry args={[0.47, 0.07, 4, 9]} />
+            <torusGeometry args={[0.47, 0.07, 12, 36]} />
             <Mat color="#e0483e" />
           </mesh>
           <mesh position={[0.2, 0.2, 0.47]} rotation-z={0.15}>
-            <boxGeometry args={[0.13, 0.3, 0.06]} />
+            <capsuleGeometry args={[0.06, 0.2, 6, 12]} />
             <Mat color="#c93b32" />
           </mesh>
         </>
       )}
       {level >= 16 && (
         <mesh position={[0, 1.62, 0]} rotation-x={Math.PI / 2}>
-          <torusGeometry args={[0.32, 0.035, 4, 10]} />
+          <torusGeometry args={[0.32, 0.035, 10, 36]} />
           <Mat color={GOLD} glow={0.7} />
         </mesh>
       )}
@@ -189,32 +189,32 @@ export function Avatar({ email, level, world, still }: { email: string; level: n
     <group ref={root} scale={look.size}>
       <group ref={feet}>
         {SIDES.map((s) => (
-          <mesh key={s} position={[s * 0.2, 0.09, 0.08]} castShadow>
-            <boxGeometry args={[0.2, 0.16, 0.28]} />
+          <mesh key={s} position={[s * 0.2, 0.09, 0.08]} scale={[0.85, 0.7, 1.15]} castShadow>
+            <sphereGeometry args={[0.13, 18, 12]} />
             <Mat color={look.accent} />
           </mesh>
         ))}
       </group>
       <group ref={body}>
         <mesh position={[0, 0.52, 0]} castShadow>
-          <icosahedronGeometry args={[0.52, 1]} />
+          <sphereGeometry args={[0.52, 36, 24]} />
           <Mat color={look.body} />
         </mesh>
         {look.pattern === "belly" && (
-          <mesh position={[0, 0.36, 0.2]} scale={[0.75, 0.8, 0.72]}>
-            <icosahedronGeometry args={[0.45, 1]} />
+          <mesh position={[0, 0.38, 0.2]} scale={[0.75, 0.8, 0.76]}>
+            <sphereGeometry args={[0.45, 28, 20]} />
             <Mat color="#fff3dc" />
           </mesh>
         )}
         {look.pattern === "band" && (
           <mesh position={[0, 0.36, 0]}>
-            <cylinderGeometry args={[0.52, 0.49, 0.12, 10]} />
+            <cylinderGeometry args={[0.515, 0.49, 0.12, 36]} />
             <Mat color={look.accent} />
           </mesh>
         )}
         {look.tail !== "none" && (
           <mesh position={[0, 0.32, -0.52]} rotation-x={-1.9} castShadow>
-            {look.tail === "ball" ? <icosahedronGeometry args={[0.14, 0]} /> : <coneGeometry args={[0.11, 0.4, 5]} />}
+            {look.tail === "ball" ? <sphereGeometry args={[0.14, 18, 12]} /> : <coneGeometry args={[0.11, 0.4, 16]} />}
             <Mat color={look.accent} />
           </mesh>
         )}
@@ -225,14 +225,14 @@ export function Avatar({ email, level, world, still }: { email: string; level: n
             </group>
           ))}
         </group>
-        <mesh position={[0, 0.5, 0.515]}>
-          <boxGeometry args={[0.12, 0.035, 0.03]} />
+        <mesh position={[0, 0.53, 0.515]} rotation-z={Math.PI}>
+          <torusGeometry args={[0.05, 0.015, 8, 14, Math.PI]} />
           <Mat color={INK} />
         </mesh>
         <group ref={hands}>
           {SIDES.map((s) => (
             <mesh key={s} position={[s * 0.54, 0.42, 0.1]} castShadow>
-              <icosahedronGeometry args={[0.12, 0]} />
+              <sphereGeometry args={[0.12, 18, 12]} />
               <Mat color={look.body} />
             </mesh>
           ))}

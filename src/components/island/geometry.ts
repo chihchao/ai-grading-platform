@@ -1,90 +1,34 @@
-/** 自製的低多邊形幾何，建立一次後共用 */
+/** 自製的幾何，建立一次後共用 */
 import * as THREE from "three";
-import { seeded } from "@/lib/island/random";
-import { LAND } from "./palette";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-const SEGMENTS = 30;
+/** 由側面輪廓（[半徑, 高度]，由下往上）轉出的多面體 */
+function facetedShape(profile: [number, number][], sides: number): THREE.BufferGeometry {
+  return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), sides);
+}
 
-type Ring = { r: number; y: number; jitter: number; colors: readonly string[] };
+/** 長菱形水晶：上下都是尖的，腰部最寬 */
+export const LONG_CRYSTAL = facetedShape([[0.001, 0], [0.46, 1.05], [0.001, 2.3]], 6);
+/** 鑽石水晶：平頂、斜冠、尖底 */
+export const DIAMOND = facetedShape([[0.001, 0], [0.62, 0.66], [0.38, 0.92], [0.001, 0.92]], 8);
 
-/** 由一圈圈的點連成的稜角曲面；rings 由上往下、由內往外排 */
-function ringSurface(rings: Ring[], outlineIndex: number, seed: number): THREE.BufferGeometry {
-  const rnd = seeded(seed);
-  const outlineRnd = seeded(7); // 島面與岩塊共用同一條輪廓，接縫才會吻合
-  const points = rings.map((ring, i) =>
-    Array.from({ length: SEGMENTS }, (_, s) => {
-      const outline = i === outlineIndex;
-      const random = outline ? outlineRnd : rnd;
-      const a = ((s + (outline ? 0 : (random() - 0.5) * 0.5)) / SEGMENTS) * Math.PI * 2;
-      const r = ring.r + (random() - 0.5) * ring.jitter;
-      const y = outline ? ring.y : ring.y + (random() - 0.5) * ring.jitter * 0.8;
-      return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
-    }),
+export const FLOWER_HEIGHT = 0.34;
+
+/** 花莖：直條加上兩片斜斜的葉子，底部在 y = 0 */
+function flowerStem(): THREE.BufferGeometry {
+  const stem = new THREE.CylinderGeometry(0.016, 0.016, FLOWER_HEIGHT, 5).toNonIndexed().translate(0, FLOWER_HEIGHT / 2, 0);
+  const leaves = [
+    { y: 0.1, turn: 0 },
+    { y: 0.16, turn: Math.PI * 0.9 },
+  ].map(({ y, turn }) =>
+    new THREE.OctahedronGeometry(1, 0)
+      .scale(0.085, 0.012, 0.036)
+      .translate(0.085, 0, 0)
+      .rotateZ(0.6)
+      .rotateY(turn)
+      .translate(0, y, 0),
   );
-  const position: number[] = [];
-  const color: number[] = [];
-  const c = new THREE.Color();
-  for (let i = 0; i < rings.length - 1; i++) {
-    for (let s = 0; s < SEGMENTS; s++) {
-      const n = (s + 1) % SEGMENTS;
-      const [a, b, d, e] = [points[i][s], points[i][n], points[i + 1][s], points[i + 1][n]];
-      for (const tri of [[a, e, d], [a, b, e]]) {
-        const { colors } = rings[i + 1];
-        c.set(colors[Math.floor(rnd() * colors.length)]);
-        c.offsetHSL(0, 0, (rnd() - 0.5) * 0.025);
-        for (const p of tri) {
-          position.push(p.x, p.y, p.z);
-          color.push(c.r, c.g, c.b);
-        }
-      }
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-  geo.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
-  geo.computeVertexNormals();
-  return geo;
+  return mergeGeometries([stem, ...leaves]);
 }
 
-/** 島面：可走的部分是平的，只有色塊深淺變化 */
-export function islandTop(R: number): THREE.BufferGeometry {
-  const inner = Math.max(4, Math.round(R / 1.4));
-  const rings: Ring[] = [{ r: 0, y: 0, jitter: 0, colors: LAND.grass }];
-  for (let i = 1; i <= inner; i++) rings.push({ r: ((R - 0.7) * i) / inner, y: 0, jitter: 0, colors: LAND.grass });
-  rings.push({ r: R, y: -0.12, jitter: 0.5, colors: [LAND.shore] });
-  return ringSurface(rings, rings.length - 1, 11);
-}
-
-/** 島底的岩塊 */
-export function islandRock(R: number): THREE.BufferGeometry {
-  const dirt = [LAND.dirt, "#94623f", "#7d5136"];
-  const rock = [LAND.rock, "#7b7168", "#635b55"];
-  return ringSurface(
-    [
-      { r: R, y: -0.12, jitter: 0.5, colors: dirt },
-      { r: R * 0.95, y: -0.75, jitter: 0.35, colors: dirt },
-      { r: R * 0.84, y: -1.6, jitter: 0.6, colors: dirt },
-      { r: R * 0.62, y: -2.9, jitter: 0.9, colors: rock },
-      { r: R * 0.36, y: -4.3, jitter: 0.9, colors: rock },
-      { r: R * 0.12, y: -5.6, jitter: 0.6, colors: rock },
-      { r: 0, y: -6.2, jitter: 0, colors: rock },
-    ],
-    0,
-    23,
-  );
-}
-
-/** 六角晶柱：底細、腰寬、尖頂 */
-function crystalShape(radius: number, height: number): THREE.BufferGeometry {
-  const profile = [
-    [0, 0],
-    [radius * 0.72, 0],
-    [radius, height * 0.62],
-    [0.001, height],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  return new THREE.LatheGeometry(profile, 6);
-}
-
-export const CRYSTAL = crystalShape(0.42, 2.3);
-export const SHARD = crystalShape(0.24, 1);
-export const PRISM_ROOF = new THREE.ConeGeometry(1.16, 0.95, 4);
+export const FLOWER_STEM = flowerStem();
