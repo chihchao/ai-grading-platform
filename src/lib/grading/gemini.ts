@@ -5,10 +5,12 @@ import { z } from "zod";
 import { serverEnv } from "@/lib/env";
 import { sanitizeIpynb, extensionOf, type FileKind } from "@/lib/files";
 import type { Competency, CompetencyResult } from "@/lib/rpg";
+import { toModelOptions, type ModelOption } from "./models";
 
 export type GradingFile = { name: string; kind: FileKind; mimeType: string; bytes: Uint8Array };
 
 export type GradingInput = {
+  model: string;
   assignment: {
     title: string;
     description: string;
@@ -172,7 +174,7 @@ export function sanitizeCompetencyResults(raw: unknown, allowed: string[]): Comp
 }
 
 export async function gradeWithGemini(input: GradingInput): Promise<GradingResult> {
-  const model = serverEnv.geminiModel;
+  const { model } = input;
   const { systemPrompt, header, schema, names } = buildPrompts(input);
 
   let text: string | undefined;
@@ -225,4 +227,42 @@ export async function gradeWithGemini(input: GradingInput): Promise<GradingResul
     competencies: sanitizeCompetencyResults(parsed.competencies, names),
     modelUsed: model,
   };
+}
+
+/** 這把金鑰能用、且適合評分的模型 */
+export async function listGradingModels(): Promise<ModelOption[]> {
+  const pager = await ai().models.list({ config: { pageSize: 1000, httpOptions: { timeout: 15_000 } } });
+  const all = [];
+  for await (const m of pager) all.push(m);
+  return toModelOptions(all);
+}
+
+// 1×1 的 PNG，用來確認模型能讀圖片
+const TEST_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+/** 用和正式評分相同的呼叫方式（圖片輸入、結構化 JSON）試跑一次；通過回傳 null，否則回傳原因 */
+export async function testGradingModel(model: string): Promise<string | null> {
+  try {
+    const response = await ai().models.generateContent({
+      model,
+      contents: [{ role: "user", parts: [{ text: "這是連線測試，score 請回傳 100。" }, { inlineData: { mimeType: "image/png", data: TEST_PNG } }] }],
+      config: {
+        temperature: 0.2,
+        responseMimeType: "application/json",
+        responseJsonSchema: { type: "object", properties: { score: { type: "number" } }, required: ["score"] },
+        httpOptions: { timeout: 40_000 },
+      },
+    });
+    const parsed = z.object({ score: z.number() }).safeParse(JSON.parse(response.text ?? ""));
+    return parsed.success ? null : "模型沒有依格式回覆，不適合用來評分";
+  } catch (err) {
+    console.warn("[grading] model test failed", model, err instanceof Error ? err.message.slice(0, 300) : err);
+    if (err instanceof SyntaxError) return "模型沒有依格式回覆，不適合用來評分";
+    if (err instanceof ApiError) {
+      if (err.status === 429) return "已達 Gemini 額度上限，或目前的方案不能使用這個模型";
+      if (err.status >= 500) return "Gemini 目前忙碌，請稍後再試";
+      return `Gemini 拒絕了這個模型（HTTP ${err.status}）`;
+    }
+    return "Gemini 沒有回應，請稍後再試";
+  }
 }
