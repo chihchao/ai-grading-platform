@@ -28,7 +28,10 @@ export async function proxy(request: NextRequest) {
   );
 
   const { data } = await supabase.auth.getClaims();
-  const isPublic = request.nextUrl.pathname === "/" || request.nextUrl.pathname.startsWith("/auth/");
+  const { pathname } = request.nextUrl;
+  // /prototype/ 只有假資料，正式環境的頁面本身也會回 404
+  const isPrototype = process.env.NODE_ENV === "development" && pathname.startsWith("/prototype/");
+  const isPublic = pathname === "/" || pathname.startsWith("/auth/") || isPrototype;
   if (!data?.claims && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/";

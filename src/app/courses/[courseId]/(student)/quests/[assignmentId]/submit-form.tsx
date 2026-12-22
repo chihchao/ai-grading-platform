@@ -1,13 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { finalizeSubmission, prepareSubmission } from "@/app/actions/submissions";
 import { classifyFileName, formatBytes, MAX_FILE_BYTES, MAX_FILES, MAX_TEXT_CHARS } from "@/lib/files";
 import { compressImage } from "@/lib/image-compress";
 import { STORAGE_BUCKET_PUBLIC } from "@/lib/storage-bucket";
-import { GradingWatcher } from "./grading-watcher";
+import { useGrading } from "@/components/grading-provider";
 
 type Picked = { file: File; note?: string };
 
@@ -17,22 +17,25 @@ const ACCEPT =
 export function SubmitForm({
   courseId,
   assignmentId,
+  title,
   attemptCount,
   disabled,
 }: {
   courseId: string;
   assignmentId: string;
+  title: string;
   attemptCount: number;
   disabled: boolean;
 }) {
   const router = useRouter();
+  const answerId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Picked[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [phase, setPhase] = useState<"idle" | "preparing" | "uploading" | "checking">("idle");
   const [progress, setProgress] = useState(0);
-  const [watching, setWatching] = useState<string | null>(null);
+  const { watch } = useGrading();
 
   async function addFiles(list: FileList | null) {
     if (!list) return;
@@ -107,7 +110,7 @@ export function SubmitForm({
     setFiles([]);
     setPhase("idle");
     setProgress(0);
-    setWatching(prep.data.submissionId);
+    watch({ id: prep.data.submissionId, courseId, assignmentId, title });
     router.refresh();
   }
 
@@ -119,11 +122,11 @@ export function SubmitForm({
       <h2 className="heading text-xl">{attemptCount ? `再次挑戰（第 ${attemptCount + 1} 次）` : "接下任務"}</h2>
       <p className="mt-1 text-sm text-ink-soft">可以重複繳交，成績採計最高分的那一次。</p>
 
-      <label htmlFor="answer" className="label mt-4">
+      <label htmlFor={answerId} className="label mt-4">
         文字作答（選填）
       </label>
       <textarea
-        id="answer"
+        id={answerId}
         className="input min-h-36 font-mono text-[13px] leading-relaxed"
         value={text}
         onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT_CHARS))}
@@ -189,8 +192,6 @@ export function SubmitForm({
         </button>
         {disabled && <span className="text-sm text-ink-soft">上一份繳交還在評分中，完成後才能再交。</span>}
       </div>
-
-      {watching && <GradingWatcher submissionId={watching} onClose={() => setWatching(null)} />}
     </section>
   );
 }

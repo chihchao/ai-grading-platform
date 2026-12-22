@@ -1,0 +1,147 @@
+import { describe, expect, it, vi } from "vitest";
+import { avatarLook } from "./avatar-look";
+import {
+  AVATAR_R,
+  islandRadius,
+  questSpots,
+  slotPosition,
+  walkRadius,
+  type IslandQuest,
+} from "./layout";
+import { findPath, resolveCollisions, type Terrain } from "./pathfinding";
+import { IslandWorld } from "./world";
+
+const quests = (n: number): IslandQuest[] =>
+  Array.from({ length: n }, (_, i) => ({
+    id: `q${i}`,
+    title: `任務 ${i}`,
+    kind: i % 2 ? "quiz" : "upload",
+    line: i % 3 ? "main" : "side",
+    difficulty: 5,
+    status: "todo",
+  }));
+const terrain = (n: number): Terrain => ({
+  walkR: walkRadius(islandRadius(n)),
+  obstacles: questSpots(quests(n)).map((s) => ({ x: s.x, z: s.z, r: s.radius })),
+});
+
+describe("島嶼配置", () => {
+  it("新增任務時，既有建築的位置不變", () => {
+    const before = questSpots(quests(8));
+    const after = questSpots(quests(30));
+    expect(after.slice(0, 8)).toEqual(before);
+  });
+
+  it("15 個任務以內島嶼大小不變，超過後變大", () => {
+    expect(islandRadius(1)).toBe(islandRadius(15));
+    expect(islandRadius(16)).toBeGreaterThan(islandRadius(15));
+  });
+
+  it("建築之間留有空間，石板不會壓到別的建築", () => {
+    const spots = questSpots(quests(40));
+    for (const a of spots) {
+      for (const b of spots) {
+        if (a === b) continue;
+        expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(a.radius + b.radius);
+        expect(Math.hypot(a.pad.x - b.x, a.pad.z - b.z)).toBeGreaterThan(b.radius + AVATAR_R);
+      }
+    }
+  });
+});
+
+describe("尋路", () => {
+  it.each([5, 15, 40])("%i 個任務時，從中央都走得到每個石板且不穿過建築", (n) => {
+    const t = terrain(n);
+    for (const s of questSpots(quests(n))) {
+      const path = findPath(t, { x: 0, z: 0 }, s.pad);
+      expect(path.at(-1)).toEqual(s.pad);
+      let at = { x: 0, z: 0 };
+      for (const p of path) {
+        for (let k = 0; k <= 1; k += 0.05) {
+          const q = { x: at.x + (p.x - at.x) * k, z: at.z + (p.z - at.z) * k };
+          const fixed = resolveCollisions(t, q);
+          expect(Math.hypot(fixed.x - q.x, fixed.z - q.z)).toBeLessThan(0.05);
+        }
+        at = p;
+      }
+    }
+  });
+
+  it("會把角色推出建築並留在島上", () => {
+    const t = terrain(5);
+    const { x, z } = slotPosition(0);
+    const out = resolveCollisions(t, { x: x + 0.1, z });
+    expect(Math.hypot(out.x - x, out.z - z)).toBeGreaterThanOrEqual(t.obstacles[0].r + AVATAR_R - 1e-6);
+    expect(Math.hypot(...Object.values(resolveCollisions(t, { x: 99, z: 0 })))).toBeCloseTo(t.walkR);
+  });
+});
+
+describe("角色移動", () => {
+  const setup = () => {
+    const world = new IslandWorld();
+    world.setIsland(questSpots(quests(15)), islandRadius(15));
+    const onEnter = vi.fn();
+    world.setHandlers(onEnter, () => {});
+    const run = (seconds: number) => {
+      for (let i = 0; i < seconds * 60; i++) world.update(1 / 60);
+    };
+    return { world, run, onEnter };
+  };
+
+  it("點建築會走到石板並只觸發該任務", () => {
+    const { world, run, onEnter } = setup();
+    for (const id of ["q14", "q3", "q9"]) {
+      onEnter.mockClear();
+      world.walkToQuest(id);
+      run(10);
+      expect(world.zone).toBe(id);
+      expect(onEnter.mock.calls).toEqual([[id]]);
+    }
+  });
+
+  it("按住方向鍵會移動並取消自動行走，放開就停", () => {
+    const { world, run } = setup();
+    world.walkToQuest("q14");
+    world.setKey("up", true);
+    run(0.3);
+    expect(world.targetQuest).toBeNull();
+    expect(world.player.moving).toBe(true);
+    world.setKey("up", false);
+    run(0.1);
+    expect(world.player.moving).toBe(false);
+  });
+});
+
+describe("角色外觀", () => {
+  it("同一個 email（不分大小寫）外觀相同，不同人會不同", () => {
+    expect(avatarLook("A@x.tw ")).toEqual(avatarLook("a@x.tw"));
+    const looks = Array.from({ length: 50 }, (_, i) => JSON.stringify(avatarLook(`student${i}@x.tw`)));
+    expect(new Set(looks).size).toBeGreaterThan(45);
+  });
+});
+
+describe("慶祝", () => {
+  it("連跳並轉向鏡頭，時間到就停", () => {
+    const world = new IslandWorld();
+    world.player.facing = 2;
+    world.cheer(1);
+    let hops = 0;
+    for (let i = 0; i < 120; i++) {
+      const before = world.player.jump;
+      world.update(1 / 60);
+      if (world.player.jump > before) hops++;
+    }
+    expect(hops).toBeGreaterThanOrEqual(2);
+    expect(world.player.cheer).toBe(0);
+    expect(world.player.jump).toBe(0);
+    expect(world.player.facing).toBeCloseTo(world.camera.theta, 1);
+  });
+
+  it("玩家開始移動就停止慶祝", () => {
+    const world = new IslandWorld();
+    world.cheer(3);
+    world.setKey("up", true);
+    world.update(1 / 60);
+    expect(world.player.cheer).toBe(0);
+  });
+});

@@ -1,15 +1,14 @@
-import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCourseContext } from "@/lib/auth";
-import { getAssignments, getMySubmissions } from "@/lib/data";
+import { getAssignments, getMySubmissions, gradingSubmissions } from "@/lib/data";
 import { recoverAndKick } from "@/lib/grading/queue";
 import { createClient } from "@/lib/supabase/server";
-import { PageLoading } from "@/components/page-loading";
+import { TrackGrading } from "@/components/grading-provider";
 import { SubmitForm } from "./submit-form";
 import { AttemptList } from "./attempt-list";
 
-async function QuestPage({ params }: { params: Promise<{ courseId: string; assignmentId: string }> }) {
+/** 任務說明、繳交與冒險紀錄；完整頁面與側邊面板共用 */
+export async function QuestDetail({ params }: { params: Promise<{ courseId: string; assignmentId: string }> }) {
   const { courseId, assignmentId } = await params;
   const ctx = await getCourseContext(courseId);
   if (!ctx) notFound();
@@ -26,14 +25,11 @@ async function QuestPage({ params }: { params: Promise<{ courseId: string; assig
         .in("submission_id", subs.map((s) => s.id))
     : { data: [] };
   const canSubmit = (assignment.is_active || ctx.isTeacher) && !ctx.course.archived_at;
-  const inFlight = subs.some((s) => s.status === "PENDING" || s.status === "GRADING");
+  const inFlight = gradingSubmissions(subs, [assignment]);
 
   return (
     <div className="space-y-6">
-      <Link href={`/courses/${courseId}`} className="text-sm text-ink-soft hover:text-accent">
-        ← 回到 {ctx.course.name}
-      </Link>
-
+      <TrackGrading submissions={inFlight} />
       <section className="card p-6">
         <div className="flex flex-wrap items-center gap-2">
           <span className="chip bg-accent-soft text-accent">{assignment.quest_type === "main" ? "主線任務" : "支線任務"}</span>
@@ -57,20 +53,12 @@ async function QuestPage({ params }: { params: Promise<{ courseId: string; assig
       </section>
 
       {canSubmit ? (
-        <SubmitForm courseId={courseId} assignmentId={assignmentId} attemptCount={subs.length} disabled={inFlight} />
+        <SubmitForm courseId={courseId} assignmentId={assignmentId} title={assignment.title} attemptCount={subs.length} disabled={inFlight.length > 0} />
       ) : (
         <p className="card p-4 text-sm text-ink-soft">這個任務目前沒有開放繳交。</p>
       )}
 
       <AttemptList submissions={subs} files={files ?? []} maxScore={Number(assignment.max_score)} isTeacher={ctx.isTeacher} />
     </div>
-  );
-}
-
-export default function Page({ params }: PageProps<"/courses/[courseId]/quests/[assignmentId]">) {
-  return (
-    <Suspense fallback={<PageLoading label="正在打開任務卷軸…" />}>
-      <QuestPage params={params} />
-    </Suspense>
   );
 }
