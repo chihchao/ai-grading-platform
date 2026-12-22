@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+/* 2D 介面主題：羊皮紙與木頭色調的冒險公會風。亮色為白天，暗色為夜晚。 */
+:root {
+  --bg: #f6efe2;
+  --bg-deep: #ebe0cb;
+  --surface: #fffaf1;
+  --surface-2: #f3e9d6;
+  --ink: #2b2118;
+  --ink-soft: #6b5a48;
+  --line: #dccbb0;
+  --accent: #d9631c;
+  --accent-ink: #ffffff;
+  --accent-soft: #fbe3d1;
+  --gold: #c9971f;
+  --good: #2f8a4c;
+  --good-soft: #dcf0e2;
+  --bad: #c0392b;
+  --bad-soft: #f8dcd8;
+  --info: #2c6fb0;
+  --info-soft: #dbe8f6;
+  --shadow: 0 1px 0 rgb(43 33 24 / 0.04), 0 6px 18px -8px rgb(43 33 24 / 0.25);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16130f;
+    --bg-deep: #0f0d0a;
+    --surface: #221d17;
+    --surface-2: #2c251d;
+    --ink: #f2e9da;
+    --ink-soft: #b8a891;
+    --line: #3d342a;
+    --accent: #f08a3e;
+    --accent-ink: #1a1007;
+    --accent-soft: #3c2516;
+    --gold: #e5b744;
+    --good: #5cc27d;
+    --good-soft: #1d3324;
+    --bad: #ef6f61;
+    --bad-soft: #3a1f1c;
+    --info: #6aa7e0;
+    --info-soft: #1b2b3c;
+    --shadow: 0 1px 0 rgb(0 0 0 / 0.3), 0 8px 22px -10px rgb(0 0 0 / 0.7);
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-deep: var(--bg-deep);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-gold: var(--gold);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --font-sans: var(--font-body), system-ui, sans-serif;
+  --font-display: var(--font-title), var(--font-body), system-ui, sans-serif;
+  --shadow-card: var(--shadow);
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, var(--bg-deep), transparent 60%),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tailwind v4：自訂樣式用 @utility 定義，才能互相 @apply 與加上 hover: 等前綴 */
+@utility card {
+  @apply rounded-2xl border border-line bg-surface shadow-card;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition
+    disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2
+    focus-visible:outline-accent;
+}
+@utility btn-primary {
+  @apply btn bg-accent text-accent-ink hover:brightness-105 active:brightness-95;
+}
+@utility btn-ghost {
+  @apply btn border border-line bg-surface text-ink hover:bg-surface-2;
+}
+@utility btn-danger {
+  @apply btn border border-bad/40 bg-bad-soft text-bad hover:brightness-105;
+}
+@utility input {
+  @apply w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-soft/70
+    focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30;
+}
+@utility label {
+  @apply mb-1 block text-sm font-medium text-ink-soft;
+}
+@utility chip {
+  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium;
+}
+@utility heading {
+  @apply font-display tracking-wide;
+}

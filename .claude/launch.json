@@ -1,0 +1,18 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web-ui-preview",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321",
+        "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_preview",
+        "SUPABASE_SECRET_KEY=sb_secret_preview",
+        "GEMINI_API_KEY=preview",
+        "GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:54321",
+        "npx", "next", "dev", "-p", "3005"
+      ],
+      "port": 3005
+    }
+  ]
+}

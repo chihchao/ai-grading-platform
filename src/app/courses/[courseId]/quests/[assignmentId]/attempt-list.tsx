@@ -1,0 +1,117 @@
+import { toRpgAttempt, type SubmissionRow } from "@/lib/data";
+import { countedAttempts } from "@/lib/rpg";
+import { formatBytes } from "@/lib/files";
+import { StatusChip } from "@/components/status-chip";
+import { FileLink } from "@/components/file-link";
+import { RegradeButton } from "@/components/regrade-button";
+
+type FileRow = { submission_id: string; storage_path: string; original_name: string; size_bytes: number };
+
+export function AttemptList({
+  submissions,
+  files,
+  maxScore,
+  isTeacher,
+  title = "冒險紀錄",
+}: {
+  submissions: SubmissionRow[];
+  files: FileRow[];
+  maxScore: number;
+  isTeacher: boolean;
+  title?: string;
+}) {
+  if (submissions.length === 0) return null;
+  // 與 RPG 計分同一套規則：最高分，同分取較晚
+  const best = countedAttempts(submissions.filter((s) => s.status === "GRADED").map(toRpgAttempt)).values().next().value;
+
+  return (
+    <section>
+      <h2 className="heading mb-3 text-xl">{title}</h2>
+      <ol className="space-y-4">
+        {submissions.map((s) => {
+          const myFiles = files.filter((f) => f.submission_id === s.id);
+          return (
+            <li key={s.id} className="card p-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="heading text-lg">第 {s.attempt_number} 次</span>
+                <StatusChip status={s.status} />
+                {best?.id === s.id && <span className="chip bg-accent-soft text-gold">採計成績</span>}
+                <span className="ml-auto text-xs text-ink-soft">{new Date(s.submitted_at).toLocaleString("zh-TW")}</span>
+              </div>
+
+              {s.status === "GRADED" && (
+                <div className="mt-3 space-y-3">
+                  <p className="heading text-3xl text-accent">
+                    {Number(s.ai_score)} <span className="text-base text-ink-soft">/ {maxScore} 分</span>
+                    <span className="ml-3 text-base text-good">+{s.xp_earned ?? 0} XP</span>
+                  </p>
+                  {s.mentor_comment && <blockquote className="rounded-xl bg-accent-soft/60 p-3 text-sm leading-relaxed">🧙 {s.mentor_comment}</blockquote>}
+                  {s.ai_feedback && (
+                    <div>
+                      <h3 className="font-medium">回饋與建議</h3>
+                      <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{s.ai_feedback}</p>
+                    </div>
+                  )}
+                  {s.ai_reasoning && (
+                    <details className="rounded-xl bg-surface-2 p-3">
+                      <summary className="cursor-pointer text-sm font-medium">評分理由</summary>
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{s.ai_reasoning}</p>
+                    </details>
+                  )}
+                  {s.competency_results.length > 0 && (
+                    <ul className="grid gap-2 sm:grid-cols-2">
+                      {s.competency_results.map((c) => (
+                        <li key={c.name} className="rounded-xl border border-line p-3 text-sm">
+                          <div className="flex justify-between">
+                            <span className="font-medium">{c.name}</span>
+                            <span className="tabular-nums text-info">{c.rating}</span>
+                          </div>
+                          {c.comment && <p className="mt-1 text-ink-soft">{c.comment}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              {(s.status === "PENDING" || s.status === "GRADING") && (
+                <p className="mt-3 text-sm text-ink-soft">AI 導師評分中，完成後重新整理頁面就會看到結果。</p>
+              )}
+
+              {s.status === "FAILED" && (
+                <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-bad-soft p-3 text-sm text-bad">
+                  <span className="flex-1">{s.error_message || "評分失敗"}</span>
+                  {!s.files_deleted && <RegradeButton submissionId={s.id} />}
+                </div>
+              )}
+
+              {(s.text_content || myFiles.length > 0) && (
+                <details className="mt-3">
+                  <summary className="cursor-pointer text-sm text-ink-soft">繳交的內容</summary>
+                  {s.text_content && (
+                    <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-xl bg-surface-2 p-3 text-xs">{s.text_content}</pre>
+                  )}
+                  {myFiles.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {myFiles.map((f) => (
+                        <li key={f.storage_path}>
+                          {s.files_deleted ? (
+                            <span className="text-ink-soft line-through">{f.original_name}</span>
+                          ) : (
+                            <FileLink path={f.storage_path} name={f.original_name} />
+                          )}{" "}
+                          <span className="text-xs text-ink-soft">{formatBytes(f.size_bytes)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </details>
+              )}
+              {isTeacher && s.model_used && <p className="mt-2 text-xs text-ink-soft">模型：{s.model_used}</p>}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}

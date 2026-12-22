@@ -1,0 +1,110 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { deleteAssignment, saveAssignment, type AssignmentInput } from "@/app/actions/assignments";
+
+type Initial = Omit<AssignmentInput, "courseId"> & { id: string };
+
+export function AssignmentForm({ courseId, initial }: { courseId: string; initial: Initial | null }) {
+  const router = useRouter();
+  const [v, setV] = useState({
+    title: initial?.title ?? "",
+    description: initial?.description ?? "",
+    rubric: initial?.rubric ?? "",
+    maxScore: String(initial?.maxScore ?? 100),
+    competencies: initial?.competencies ?? "",
+    xpReward: String(initial?.xpReward ?? 100),
+    difficulty: String(initial?.difficulty ?? 1),
+    questType: initial?.questType ?? "main",
+    isActive: initial?.isActive ?? true,
+  });
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+    setV({ ...v, [k]: e.target.value });
+
+  return (
+    <form
+      className="card space-y-4 p-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        start(async () => {
+          const r = await saveAssignment({ ...v, id: initial?.id, courseId, questType: v.questType as "main" | "side" });
+          if (r.ok) router.push(`/courses/${courseId}/manage`);
+          else setError(r.error);
+        });
+      }}
+    >
+      <div>
+        <label className="label" htmlFor="title">任務標題</label>
+        <input id="title" className="input" value={v.title} onChange={set("title")} maxLength={200} required />
+      </div>
+      <div>
+        <label className="label" htmlFor="description">任務說明（學生看得到）</label>
+        <textarea id="description" className="input min-h-28" value={v.description} onChange={set("description")} />
+      </div>
+      <div>
+        <label className="label" htmlFor="rubric">評分標準（AI 依此評分，學生也看得到）</label>
+        <textarea id="rubric" className="input min-h-36" value={v.rubric} onChange={set("rubric")} required placeholder={"例如：\n1. 正確說明概念（40 分）\n2. 舉出生活中的例子（30 分）\n3. 文字清楚、有條理（30 分）"} />
+      </div>
+      <div>
+        <label className="label" htmlFor="competencies">培養的能力（每行一項「能力名稱: 權重」，權重 1–10，可省略）</label>
+        <textarea id="competencies" className="input min-h-24 font-mono text-sm" value={v.competencies} onChange={set("competencies")} placeholder={"邏輯思考: 3\n創意表達: 2\n溝通合作"} />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-4">
+        <div>
+          <label className="label" htmlFor="maxScore">滿分</label>
+          <input id="maxScore" type="number" min={1} max={1000} className="input" value={v.maxScore} onChange={set("maxScore")} required />
+        </div>
+        <div>
+          <label className="label" htmlFor="xpReward">滿分可得 XP</label>
+          <input id="xpReward" type="number" min={0} max={10000} className="input" value={v.xpReward} onChange={set("xpReward")} required />
+        </div>
+        <div>
+          <label className="label" htmlFor="difficulty">難度（1–5 星）</label>
+          <select id="difficulty" className="input" value={v.difficulty} onChange={set("difficulty")}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <option key={n} value={n}>{"★".repeat(n)}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="questType">任務類型</label>
+          <select id="questType" className="input" value={v.questType} onChange={set("questType")}>
+            <option value="main">主線任務</option>
+            <option value="side">支線任務</option>
+          </select>
+        </div>
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={v.isActive} onChange={(e) => setV({ ...v, isActive: e.target.checked })} className="size-4 accent-[var(--accent)]" />
+        開放繳交
+      </label>
+
+      {error && <p role="alert" className="rounded-xl bg-bad-soft p-3 text-sm text-bad">{error}</p>}
+
+      <div className="flex flex-wrap gap-3">
+        <button className="btn-primary px-6" disabled={pending}>{pending ? "儲存中…" : "儲存任務"}</button>
+        {initial && (
+          <button
+            type="button"
+            className="btn-danger ml-auto"
+            disabled={pending}
+            onClick={() => {
+              if (!window.confirm("確定刪除這個任務？")) return;
+              start(async () => {
+                const r = await deleteAssignment(courseId, initial.id);
+                if (r.ok) router.push(`/courses/${courseId}/manage`);
+                else setError(r.error);
+              });
+            }}
+          >
+            刪除任務
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
