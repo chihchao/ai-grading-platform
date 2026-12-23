@@ -21,6 +21,7 @@ const quests = (n: number): IslandQuest[] =>
     line: i % 3 ? "main" : "side",
     difficulty: 5,
     status: "todo",
+    mastery: 0,
   }));
 const terrain = (n: number): Terrain => ({
   walkR: walkRadius(islandRadius(n)),
@@ -157,6 +158,29 @@ describe("慶祝", () => {
     world.setKey("up", true);
     world.update(1 / 60);
     expect(world.player.cheer).toBe(0);
+  });
+});
+
+describe("注入作品", () => {
+  it("舉起作品面向水晶、只有該任務的水晶變亮，結束後都恢復", () => {
+    const world = new IslandWorld();
+    const spots = questSpots(quests(4));
+    world.setIsland(spots, islandRadius(4));
+    const run = (seconds: number) => {
+      for (let i = 0; i < seconds * 60; i++) world.update(1 / 60);
+    };
+    world.infuse("q2");
+    world.absorb(1);
+    run(1);
+    const toCrystal = Math.atan2(spots[2].x - world.player.x, spots[2].z - world.player.z);
+    expect(Math.cos(world.player.facing - toCrystal)).toBeGreaterThan(0.99);
+    expect(world.player.lift).toBeGreaterThan(0.95);
+    expect(world.chargeOf("q2")).toBe(1);
+    expect(world.chargeOf("q0")).toBe(0);
+    world.endInfusion();
+    run(2);
+    expect(world.player.lift).toBeLessThan(0.05);
+    expect(world.chargeOf("q2")).toBe(0);
   });
 });
 

@@ -14,7 +14,9 @@ import {
   safeStorageName,
   verifyFileContent,
 } from "@/lib/files";
-import { computePlayerProfile, diffProfiles, type ProfileDiff } from "@/lib/rpg";
+import { crystalResult } from "@/lib/crystal";
+import type { ResultDiff } from "@/lib/grading/tracker";
+import { computePlayerProfile, diffProfiles } from "@/lib/rpg";
 import { getAssignments, toRpgAssignment, toRpgAttempt, SUBMISSION_COLUMNS, type SubmissionRow } from "@/lib/data";
 import { fail, ok, type ActionResult } from "./result";
 
@@ -234,8 +236,8 @@ export async function getSubmission(submissionId: string): Promise<SubmissionRow
   return (data as SubmissionRow | null) ?? null;
 }
 
-/** 結算畫面：這次評分前後的 XP、等級、能力值與新徽章 */
-export async function getResultDiff(submissionId: string): Promise<ActionResult<ProfileDiff>> {
+/** 結算畫面：這次評分前後的 XP、等級、能力值、新徽章與水晶晶面圖 */
+export async function getResultDiff(submissionId: string): Promise<ActionResult<ResultDiff>> {
   const user = await requireUser();
   const sub = await getSubmission(submissionId);
   if (!sub || sub.user_id !== user.id || sub.status !== "GRADED") return fail("找不到評分結果");
@@ -253,7 +255,9 @@ export async function getResultDiff(submissionId: string): Promise<ActionResult<
   const all = (graded ?? []).map(toRpgAttempt);
   const before = computePlayerProfile(rpgAssignments, all.filter((a) => a.id !== submissionId));
   const after = computePlayerProfile(rpgAssignments, all);
-  return ok(diffProfiles(before, after));
+  const assignment = assignments.find((a) => a.id === sub.assignment_id);
+  const crystal = assignment ? crystalResult(toRpgAssignment(assignment), assignment.quest_type, all, submissionId) : null;
+  return ok({ ...diffProfiles(before, after), crystal });
 }
 
 /** 下載自己或（教師）學生的繳交檔案：簽名網址 10 分鐘有效，受 Storage RLS 限制 */

@@ -7,8 +7,8 @@ function facetedShape(profile: [number, number][], sides: number): THREE.BufferG
   return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), sides);
 }
 
-/** 長菱形水晶：上下都是尖的，腰部最寬 */
-export const LONG_CRYSTAL = facetedShape([[0.001, 0], [0.46, 1.05], [0.001, 2.3]], 6);
+/** 長錐形水晶：平底細身，往上漸寬到肩部，再收成尖頂 */
+export const LONG_CRYSTAL = facetedShape([[0.001, 0], [0.17, 0], [0.34, 1.6], [0.32, 1.7], [0.001, 2.45]], 8);
 /** 鑽石水晶：平頂、斜冠、尖底 */
 export const DIAMOND = facetedShape([[0.001, 0], [0.62, 0.66], [0.38, 0.92], [0.001, 0.92]], 8);
 

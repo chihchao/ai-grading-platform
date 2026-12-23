@@ -11,7 +11,7 @@ function questStatus(isActive: boolean, result: QuestState | undefined, grading:
 
 /** 任務轉成島上的建築；依建立時間排序，新增或修改任務時既有建築不會移動 */
 export function toIslandQuests(
-  assignments: Pick<AssignmentRow, "id" | "title" | "type" | "quest_type" | "difficulty" | "is_active" | "created_at">[],
+  assignments: Pick<AssignmentRow, "id" | "title" | "type" | "quest_type" | "difficulty" | "is_active" | "created_at" | "max_score">[],
   results: Record<string, QuestState>,
   submissions: Pick<SubmissionRow, "assignment_id" | "status">[],
 ): IslandQuest[] {
@@ -26,5 +26,6 @@ export function toIslandQuests(
       line: a.quest_type,
       difficulty: a.difficulty,
       status: questStatus(a.is_active, results[a.id], grading.has(a.id)),
+      mastery: Math.max(0, Math.min(1, (results[a.id]?.score ?? 0) / (Number(a.max_score) || 100))),
     }));
 }

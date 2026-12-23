@@ -17,3 +17,6 @@ export const GOLD = "#ffc933";
 export const GREY = "#a3a5a6";
 
 export const CONFETTI_COLORS = ["#ff7f9c", "#5cb8ff", "#ffc933", "#a98bff", "#4fd6a8", "#ff9a5c"] as const;
+
+/** 任務水晶：主線藍、支線粉紅；結算的晶面圖也用同一組 */
+export const CRYSTAL_COLOR = { main: "#4f9fe8", side: "#ee7fc0" } as const;

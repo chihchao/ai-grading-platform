@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { isWorthCelebrating, type TrackedItem } from "@/lib/grading/tracker";
+import { CrystalChart } from "./crystal-chart";
 import { ConfettiRain } from "./confetti-rain";
 
 /** 評分視窗：等待中、失敗，或任務結算（分數、XP、升級、能力值與新徽章）。關掉也不會中斷評分。 */
@@ -86,6 +87,10 @@ export function ResultDialog({
             </h2>
             {diff && (
               <div className="mt-4 space-y-3">
+                {diff.crystal && <CrystalChart crystal={diff.crystal} />}
+                {diff.crystal?.countedScore != null && (
+                  <p className="text-sm text-ink-soft">成績仍採計最高分 {diff.crystal.countedScore} 分，這次的結果不會讓成績下降。</p>
+                )}
                 <p className="heading text-xl">+{diff.xpDelta} XP</p>
                 {diff.levelAfter > diff.levelBefore && (
                   <p className="rounded-xl bg-accent-soft p-3 text-lg">
@@ -95,8 +100,8 @@ export function ResultDialog({
                 {diff.statDeltas.length > 0 && (
                   <ul className="flex flex-wrap justify-center gap-2 text-sm">
                     {diff.statDeltas.map((s) => (
-                      <li key={s.name} className={`chip ${s.delta > 0 ? "bg-good-soft text-good" : "bg-bad-soft text-bad"}`}>
-                        {s.name} {s.delta > 0 ? "+" : ""}
+                      <li key={s.name} title="角色能力值的變化" className={`chip ${s.delta > 0 ? "bg-good-soft text-good" : "bg-bad-soft text-bad"}`}>
+                        能力值 {s.name} {s.delta > 0 ? "+" : ""}
                         {s.delta}
                       </li>
                     ))}

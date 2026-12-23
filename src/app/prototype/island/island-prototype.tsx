@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { GradingProvider, useGrading, type GradingApi } from "@/components/grading-provider";
 import { STATUS_TEXT, type IslandQuest, type QuestStatus } from "@/lib/island/layout";
+import type { CrystalResult } from "@/lib/crystal";
 import { levelInfo, xpForLevel } from "@/lib/rpg";
 
 const IslandScene = dynamic(() => import("@/components/island/island-scene"), {
@@ -19,15 +20,28 @@ const TITLES = [
 const STATUSES = Object.keys(STATUS_TEXT) as QuestStatus[];
 const LEVELS = [1, 3, 5, 8, 12, 16];
 
-function fakeQuests(count: number, status: QuestStatus | "mixed"): IslandQuest[] {
-  return Array.from({ length: count }, (_, i) => ({
-    id: `quest-${i}`,
-    title: TITLES[i % TITLES.length],
-    kind: i % 2 ? "quiz" : "upload",
-    line: i % 4 < 2 ? "main" : "side",
-    difficulty: (i % 5) + 1,
-    status: status === "mixed" ? STATUSES[(i * 3 + Math.floor(i / 4)) % STATUSES.length] : status,
-  }));
+function fakeQuests(count: number, choice: QuestStatus | "mixed", score: number): IslandQuest[] {
+  return Array.from({ length: count }, (_, i) => {
+    const status = choice === "mixed" ? STATUSES[(i * 3 + Math.floor(i / 4)) % STATUSES.length] : choice;
+    return {
+      id: `quest-${i}`,
+      title: TITLES[i % TITLES.length],
+      kind: i % 2 ? "quiz" : "upload",
+      line: i % 4 < 2 ? "main" : "side",
+      difficulty: (i % 5) + 1,
+      status,
+      mastery: status === "completed" ? score / 100 : status === "perfect" ? 1 : 0,
+    };
+  });
+}
+
+const fakeFacet = (name: string, rating: number, previous: number | null = null, weakest = false) => ({ name, rating, previous, weakest });
+/** 晶面圖的各種情況：重交進步、第一次繳交、重交退步、沒有設定能力的支線 */
+function fakeCrystal(id: string): CrystalResult {
+  if (id.startsWith("level")) return { line: "main", perfect: true, countedScore: null, facets: [fakeFacet("邏輯思考", 100), fakeFacet("創意表達", 95, null, true), fakeFacet("資料判讀", 100)] };
+  if (id.startsWith("same")) return { line: "side", perfect: false, countedScore: 98, facets: [fakeFacet("邏輯思考", 70, 90), fakeFacet("創意表達", 45, 40, true), fakeFacet("溝通協作", 80, 80), fakeFacet("資料判讀", 75, 88)] };
+  if (id.startsWith("plain")) return { line: "side", perfect: false, countedScore: null, facets: [fakeFacet("整體表現", 95, 60)] };
+  return { line: "main", perfect: false, countedScore: null, facets: [fakeFacet("邏輯思考", 90, 55), fakeFacet("創意表達", 40, 30, true), fakeFacet("問題解決與系統規劃", 75, 75), fakeFacet("資料判讀", 100, 60), fakeFacet("溝通協作", 65)] };
 }
 
 /** 模擬評分：送出後 4 秒完成，不連資料庫也不用 AI。編號開頭決定結果 */
@@ -52,6 +66,7 @@ const fakeApi: GradingApi = {
     titleAfter: "熟練冒險者",
     statDeltas: id.startsWith("same") ? [] : [{ name: "邏輯思考", delta: 8.5, value: 28.5 }],
     newBadges: [],
+    crystal: fakeCrystal(id),
   }),
   regrade: async (id) => {
     startedAt.delete(id);
@@ -72,7 +87,7 @@ export function IslandPrototype() {
 }
 
 function Prototype() {
-  const { watch, track, celebration } = useGrading();
+  const { watch, track, celebration, infusion, registerStage } = useGrading();
   const simulate = (kind: string, background = false) => {
     const item = { id: `${kind}-${crypto.randomUUID()}`, courseId: "prototype", assignmentId: "quest-0", title: TITLES[0] };
     if (background) track([item]);
@@ -80,11 +95,12 @@ function Prototype() {
   };
   const [count, setCount] = useState(12);
   const [status, setStatus] = useState<QuestStatus | "mixed">("mixed");
+  const [score, setScore] = useState(80);
   const [level, setLevel] = useState(5);
   const [student, setStudent] = useState(1);
   const [night, setNight] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const quests = useMemo(() => fakeQuests(count, status), [count, status]);
+  const quests = useMemo(() => fakeQuests(count, status, score), [count, status, score]);
   const enter = useCallback((id: string) => setOpenId(id), []);
   const leave = useCallback(() => setOpenId(null), []);
   const open = quests.find((q) => q.id === openId);
@@ -97,6 +113,8 @@ function Prototype() {
         level={level}
         time={night ? "night" : "day"}
         celebration={celebration}
+        infusion={infusion}
+        onStage={registerStage}
         onQuestEnter={enter}
         onQuestLeave={leave}
       />
@@ -127,6 +145,10 @@ function Prototype() {
             </select>
           </label>
           <label className="block">
+            已完成任務的分數：{score}
+            <input type="range" min={0} max={99} value={score} onChange={(e) => setScore(Number(e.target.value))} className="w-full accent-accent" />
+          </label>
+          <label className="block">
             等級配件
             <select value={level} onChange={(e) => setLevel(Number(e.target.value))} className="input mt-1">
               {LEVELS.map((l) => (
@@ -152,6 +174,9 @@ function Prototype() {
             </button>
             <button type="button" className="btn-ghost px-2" onClick={() => simulate("same")}>
               沒進步
+            </button>
+            <button type="button" className="btn-ghost px-2" onClick={() => simulate("plain")}>
+              無能力
             </button>
             <button type="button" className="btn-ghost px-2" onClick={() => simulate("fail")}>
               失敗

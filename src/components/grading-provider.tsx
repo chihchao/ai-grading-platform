@@ -8,17 +8,17 @@ import {
   isSettled,
   isWorthCelebrating,
   trackerReducer,
+  type ResultDiff,
   type SubmissionSnapshot,
   type TrackedItem,
   type TrackedSubmission,
 } from "@/lib/grading/tracker";
-import type { ProfileDiff } from "@/lib/rpg";
 import { createClient } from "@/lib/supabase/client";
 import { ResultDialog } from "./result-dialog";
 
 export type GradingApi = {
   get: (id: string) => Promise<SubmissionSnapshot | null>;
-  diff: (id: string) => Promise<ProfileDiff | null>;
+  diff: (id: string) => Promise<ResultDiff | null>;
   regrade: (id: string) => Promise<boolean>;
   /** 狀態可能有變時呼叫 onChange；回傳取消訂閱 */
   subscribe: (id: string, onChange: () => void) => () => void;
@@ -51,12 +51,18 @@ const liveApi: GradingApi = {
 
 export type CelebrationEvent = { id: string; assignmentId: string; levelUp: boolean };
 const CELEBRATION_MS = 4000;
+/** 作品注入水晶的動畫；播完才打開等待視窗 */
+export type InfusionEvent = { id: string; assignmentId: string };
+const INFUSION_MS = 2500;
 
 type GradingContext = {
   track: (submissions: TrackedSubmission[]) => void;
   /** 剛送出繳交：開始追蹤並打開等待視窗 */
   watch: (submission: TrackedSubmission) => void;
   celebration: CelebrationEvent | null;
+  infusion: InfusionEvent | null;
+  /** 畫面上有 3D 島嶼時登記，繳交後才會播放注入動畫；回傳取消登記 */
+  registerStage: () => () => void;
 };
 const Context = createContext<GradingContext | null>(null);
 
@@ -121,10 +127,21 @@ export function GradingProvider({ children, api = liveApi }: { children: ReactNo
   const router = useRouter();
   const [state, dispatch] = useReducer(trackerReducer, EMPTY_TRACKER);
   const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
+  const [infusion, setInfusion] = useState<InfusionEvent | null>(null);
+  const stages = useRef(0);
   const settling = useRef(new Set<string>());
 
   const track = useCallback((submissions: TrackedSubmission[]) => dispatch({ type: "track", submissions }), []);
-  const watch = useCallback((submission: TrackedSubmission) => dispatch({ type: "watch", submission }), []);
+  const watch = useCallback((submission: TrackedSubmission) => {
+    dispatch({ type: "watch", submission });
+    if (stages.current > 0) setInfusion({ id: submission.id, assignmentId: submission.assignmentId });
+  }, []);
+  const registerStage = useCallback(() => {
+    stages.current++;
+    return () => {
+      stages.current--;
+    };
+  }, []);
 
   const onRow = useCallback(
     async (id: string, row: SubmissionSnapshot) => {
@@ -138,6 +155,20 @@ export function GradingProvider({ children, api = liveApi }: { children: ReactNo
     },
     [api, router],
   );
+
+  // 播完、點一下或按任意鍵就結束，接著打開等待視窗
+  useEffect(() => {
+    if (!infusion) return;
+    const end = () => setInfusion(null);
+    const timer = setTimeout(end, INFUSION_MS);
+    window.addEventListener("pointerdown", end);
+    window.addEventListener("keydown", end);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pointerdown", end);
+      window.removeEventListener("keydown", end);
+    };
+  }, [infusion]);
 
   useEffect(() => {
     if (!celebration) return;
@@ -157,7 +188,7 @@ export function GradingProvider({ children, api = liveApi }: { children: ReactNo
     }
   };
 
-  const value = useMemo(() => ({ track, watch, celebration }), [track, watch, celebration]);
+  const value = useMemo(() => ({ track, watch, celebration, infusion, registerStage }), [track, watch, celebration, infusion, registerStage]);
   return (
     <Context.Provider value={value}>
       {children}
@@ -166,7 +197,12 @@ export function GradingProvider({ children, api = liveApi }: { children: ReactNo
         .map((i) => (
           <Tracker key={i.id} item={i} active={state.open === i.id} api={api} onRow={onRow} />
         ))}
-      {open && (
+      {infusion && (
+        <p role="status" className="card pointer-events-none fixed inset-x-0 bottom-6 z-40 mx-auto w-fit px-4 py-2 text-sm shadow-2xl">
+          ✨ 作品正在注入水晶…<span className="text-ink-soft">（點一下略過）</span>
+        </p>
+      )}
+      {open && !infusion && (
         <ResultDialog
           key={open.id}
           item={open}

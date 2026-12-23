@@ -151,6 +151,11 @@ function Accessories({ level }: { level: number }) {
   );
 }
 
+/** 舉起作品時，作品懸浮在頭頂（或帽子、光環）上方的高度 */
+export function carryHeight(email: string, level: number): number {
+  return (level >= 16 || (level >= 5 && level < 12) ? 2.2 : 1.75) * avatarLook(email).size;
+}
+
 export function Avatar({ email, level, world, still }: { email: string; level: number; world: IslandWorld; still: boolean }) {
   const look = useMemo(() => avatarLook(email), [email]);
   const root = useRef<THREE.Group>(null);
@@ -180,7 +185,8 @@ export function Avatar({ email, level, world, still }: { email: string; level: n
       foot.position.y = 0.09 + hop + Math.max(0, s) * 0.12;
     });
     hands.current.children.forEach((hand, i) => {
-      hand.position.z = 0.1 - SIDES[i] * step * 0.18 * w;
+      const up = player.lift; // 舉起作品
+      hand.position.set(SIDES[i] * (0.54 - 0.06 * up), 0.42 + 0.56 * up, 0.1 - SIDES[i] * step * 0.18 * w * (1 - up));
     });
     eyes.current.scale.y = !still && t % 3.7 < 0.12 ? 0.1 : 1; // 眨眼
   });
