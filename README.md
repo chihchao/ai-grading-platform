@@ -29,7 +29,7 @@
 
 1. 安裝套件：`npm install`
 2. 複製環境變數範本：`cp .env.example .env.local`，填入 Supabase、Gemini 與第一位教師的 email。
-3. 建立資料表：在 Supabase 專案套用 `supabase/migrations/` 的 migration（`npx supabase link` 後 `npx supabase db push`）。
+3. 建立資料表：在 Supabase 專案套用 `supabase/migrations/` 的 migration（`npx supabase link` 後 `npx supabase db push --remote`）。之後的 migration 會在合併到 `main` 時由 GitHub Actions 自動套用，需要在 GitHub 設定 secret `SUPABASE_ACCESS_TOKEN` 與變數 `SUPABASE_PROJECT_REF`。
 4. 啟動：`npm run dev`，打開 http://localhost:3000
 
 ### Supabase 設定

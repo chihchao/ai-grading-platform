@@ -339,7 +339,7 @@ platform_settings 平台設定（只有一列：評分模型、由誰更新、�
 | :--- | :--- |
 | 語言 | TypeScript |
 | 資料驗證 | Zod：所有表單輸入，以及 Gemini 回傳的 JSON，都在伺服器端驗證格式後才寫入資料庫 |
-| 資料庫管理 | Supabase CLI：資料表、RLS 規則、Storage 規則都寫成 migration 檔放進 repo；由 CLI 產生資料庫的 TypeScript 型別 |
+| 資料庫管理 | Supabase CLI：資料表、RLS 規則、Storage 規則都寫成 migration 檔放進 repo；由 CLI 產生資料庫的 TypeScript 型別。合併到 `main` 後由 GitHub Actions 自動套用，包括會刪除資料的 migration，所以要在合併前確認（規則見 `AGENTS.md`） |
 | 環境 | 兩個 Supabase 專案：開發用與正式用 |
 | 測試 | RPG 計分（XP、等級、稱號、能力值、徽章）沿用原專案 Rpg.gs 的純函式並寫單元測試；RLS 規則也要測試（例如學生讀不到別人的繳交與檔案、看不到已封存課程） |
 | 錯誤監控 | 先用 Vercel 內建 log；需要時再加 Sentry |
@@ -363,6 +363,7 @@ platform_settings 平台設定（只有一列：評分模型、由誰更新、�
 | Google OAuth | 已發布為正式版，任何 Google 帳號都能登入。只要求 email 與 profile，不受 100 人上限限制；未做品牌驗證，登入畫面顯示的是 Supabase 網址 |
 | Gemini 金鑰 | 可用，但**目前是免費層級**（`gemini-3.8-flash` 每分鐘 5 次），不符合第 1 節的要求 |
 | Vercel 部署 | 試用版已上線：https://ai-grading-platform-seven.vercel.app （東京），接的是 Supabase 開發專案；已連結 GitHub，合併到 `main` 會自動部署，其他分支不部署 |
+| 自動套用 migration | 流程已建立（`.github/workflows/database.yml`），GitHub 上的 `SUPABASE_ACCESS_TOKEN` 與 `SUPABASE_PROJECT_REF` 已設定，目標為 Supabase 開發專案 |
 | 隱私權政策 | 草稿在 `/privacy`，待填生效日期 |
 | Supabase 正式專案 | 未建立 |
 
@@ -380,7 +381,7 @@ platform_settings 平台設定（只有一列：評分模型、由誰更新、�
 - [ ] 關閉 Supabase 的 Email 登入，只留 Google。
 - [ ] 用另一個帳號實測學生流程。
 - [x] Vercel 部署，設定正式網址的登入導向。
-- [ ] 建立 Supabase 正式專案，把 Vercel 改接過去，並更新登入導向與 Google 的授權網域、重新導向 URI。
+- [ ] 建立 Supabase 正式專案，套用 migration、把 Vercel 與 repo 變數 `SUPABASE_PROJECT_REF` 改接過去，並更新登入導向與 Google 的授權網域、重新導向 URI。
 - [x] 發布 Google OAuth 同意畫面，讓測試名單以外的帳號也能登入。
 - [ ] 隱私權政策填上生效日期並拿掉草稿提示（`IS_DRAFT`）；內容已寫明 Gemini 使用付費層級，須先完成上面的付費設定。
 - [ ] 確認學生資料存放在日本符合學校的個資規範。
