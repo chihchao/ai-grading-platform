@@ -123,34 +123,37 @@ export function CourseView({
       </SceneBoundary>
 
       <div className="pointer-events-none absolute inset-3 top-18 z-20 flex flex-col items-start gap-3">
-        <div className="card pointer-events-auto w-52 px-4 py-2.5 sm:w-64">{status}</div>
-        <nav aria-label="島嶼選單" className={`pointer-events-auto flex flex-wrap gap-x-2 gap-y-2.5 ${panelOpen ? "max-sm:hidden" : ""}`}>
-          <button type="button" aria-expanded={guildOpen} className={`btn-ghost px-3 py-1.5 ${guildOpen ? "border-accent" : ""}`} onClick={() => openPlace(GUILD.id)}>
-            <span aria-hidden>🏰</span>
-            公會
-            {unread > 0 && (
-              <span className="chip bg-bad px-1.5 text-white" aria-label={`${unread} 則新公告`}>
-                {unread}
-              </span>
-            )}
-          </button>
-          {menus.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              aria-expanded={menuId === m.id}
-              className={`btn-ghost px-3 py-1.5 ${menuId === m.id ? "border-accent" : ""}`}
-              onClick={() => setMenuId(menuId === m.id ? null : m.id)}
-            >
-              <span aria-hidden>{m.icon}</span>
-              {m.label}
+        {/* 選單排在資訊卡右側；面板打開時讓出右邊的位置，放不下就先收起 */}
+        <div className={`flex w-full items-start gap-2 sm:gap-3 ${panelOpen ? "lg:pr-[31rem]" : ""}`}>
+          <div className="card pointer-events-auto w-52 shrink-0 px-4 py-2.5 sm:w-64">{status}</div>
+          <nav aria-label="島嶼選單" className={`flex min-w-0 flex-1 flex-wrap gap-x-1.5 gap-y-2.5 *:pointer-events-auto sm:gap-x-2 ${panelOpen ? "max-lg:hidden" : ""}`}>
+            <button type="button" aria-expanded={guildOpen} className={`btn-ghost px-3 py-1.5 max-sm:px-2 max-sm:py-1 max-sm:text-xs ${guildOpen ? "border-accent" : ""}`} onClick={() => openPlace(GUILD.id)}>
+              <span aria-hidden>🏰</span>
+              公會
+              {unread > 0 && (
+                <span className="chip bg-bad px-1.5 text-white" aria-label={`${unread} 則新公告`}>
+                  {unread}
+                </span>
+              )}
             </button>
-          ))}
-          <button type="button" className="btn-ghost px-3 py-1.5" onClick={() => switchView("2d")}>
-            2D 畫面
-          </button>
-          {manageLink}
-        </nav>
+            {menus.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                aria-expanded={menuId === m.id}
+                className={`btn-ghost px-3 py-1.5 max-sm:px-2 max-sm:py-1 max-sm:text-xs ${menuId === m.id ? "border-accent" : ""}`}
+                onClick={() => setMenuId(menuId === m.id ? null : m.id)}
+              >
+                <span aria-hidden>{m.icon}</span>
+                {m.label}
+              </button>
+            ))}
+            <button type="button" className="btn-ghost px-3 py-1.5 max-sm:px-2 max-sm:py-1 max-sm:text-xs" onClick={() => switchView("2d")}>
+              2D 畫面
+            </button>
+            {manageLink}
+          </nav>
+        </div>
         {menu && (
           <section
             aria-label={menu.label}

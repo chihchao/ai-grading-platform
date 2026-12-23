@@ -35,7 +35,7 @@ async function CourseHome({ params }: { params: Promise<{ courseId: string }> })
   const ranking = leaderboard && <Leaderboard rows={leaderboard} />;
   const unread = announcements.unread.length;
   const manageLink = ctx.isTeacher && (
-    <Link href={`/courses/${courseId}/manage`} className="btn-primary px-3 py-1.5">
+    <Link href={`/courses/${courseId}/manage`} className="btn-primary px-3 py-1.5 max-sm:px-2 max-sm:py-1 max-sm:text-xs">
       教師後台
     </Link>
   );
@@ -77,7 +77,6 @@ async function CourseHome({ params }: { params: Promise<{ courseId: string }> })
               </div>
             ),
           },
-          ...(ranking ? [{ id: "ranking", icon: "🏆", label: "排行榜", content: ranking }] : []),
         ]}
         header={
           <div className="min-w-0 flex-1">
