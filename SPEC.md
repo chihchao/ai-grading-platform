@@ -343,7 +343,7 @@ platform_settings 平台設定（只有一列：評分模型、由誰更新、�
 
 ---
 
-## 7. 目前狀態（2026-12-22）
+## 7. 目前狀態（2026-12-23）
 
 ### 7.1 開發階段
 | 階段 | 內容 | 狀態 |
@@ -357,9 +357,11 @@ platform_settings 平台設定（只有一列：評分模型、由誰更新、�
 | 項目 | 狀態 |
 | :--- | :--- |
 | Supabase 開發專案（東京、免費版） | 已建立，已套用 migration |
-| Google OAuth（開發用） | 已設定；同意畫面在「測試」狀態，只有測試名單上的帳號能登入（上限 100 人） |
+| Google OAuth | 已發布為正式版，任何 Google 帳號都能登入。只要求 email 與 profile，不受 100 人上限限制；未做品牌驗證，登入畫面顯示的是 Supabase 網址 |
 | Gemini 金鑰 | 可用，但**目前是免費層級**（`gemini-3.8-flash` 每分鐘 5 次），不符合第 1 節的要求 |
-| Supabase 正式專案、Vercel 部署 | 未建立 |
+| Vercel 部署 | 試用版已上線：https://ai-grading-platform-seven.vercel.app （東京），接的是 Supabase 開發專案；以 `vercel deploy --prod` 手動部署，尚未連結 GitHub |
+| 隱私權政策 | 草稿在 `/privacy`，待填生效日期 |
+| Supabase 正式專案 | 未建立 |
 
 ### 7.3 實測結果
 以真實的 Google、Supabase、Gemini 在本機測過：
@@ -374,8 +376,10 @@ platform_settings 平台設定（只有一列：評分模型、由誰更新、�
 - [ ] Gemini 金鑰改為付費層級，並設定預算上限與用量警示；之後依實際 RPM 調整同時評分數量。
 - [ ] 關閉 Supabase 的 Email 登入，只留 Google。
 - [ ] 用另一個帳號實測學生流程。
-- [ ] 建立 Supabase 正式專案與 Vercel 部署，設定正式網址的登入導向。
-- [ ] 發布 Google OAuth 同意畫面，讓測試名單以外的帳號也能登入。
+- [x] Vercel 部署，設定正式網址的登入導向。
+- [ ] 建立 Supabase 正式專案，把 Vercel 改接過去，並更新登入導向與 Google 的授權網域、重新導向 URI。
+- [x] 發布 Google OAuth 同意畫面，讓測試名單以外的帳號也能登入。
+- [ ] 隱私權政策填上生效日期並拿掉草稿提示（`IS_DRAFT`）；內容已寫明 Gemini 使用付費層級，須先完成上面的付費設定。
 - [ ] 確認學生資料存放在日本符合學校的個資規範。
 
 ---
