@@ -359,7 +359,7 @@ platform_settings 平台設定（只有一列：評分模型、由誰更新、�
 | Supabase 開發專案（東京、免費版） | 已建立，已套用 migration |
 | Google OAuth | 已發布為正式版，任何 Google 帳號都能登入。只要求 email 與 profile，不受 100 人上限限制；未做品牌驗證，登入畫面顯示的是 Supabase 網址 |
 | Gemini 金鑰 | 可用，但**目前是免費層級**（`gemini-3.8-flash` 每分鐘 5 次），不符合第 1 節的要求 |
-| Vercel 部署 | 試用版已上線：https://ai-grading-platform-seven.vercel.app （東京），接的是 Supabase 開發專案；以 `vercel deploy --prod` 手動部署，尚未連結 GitHub |
+| Vercel 部署 | 試用版已上線：https://ai-grading-platform-seven.vercel.app （東京），接的是 Supabase 開發專案；已連結 GitHub，合併到 `main` 會自動部署，其他分支不部署 |
 | 隱私權政策 | 草稿在 `/privacy`，待填生效日期 |
 | Supabase 正式專案 | 未建立 |
 
