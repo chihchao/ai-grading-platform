@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
 import { getCourseContext } from "@/lib/auth";
-import { getAssignments, getMySubmissions, gradingSubmissions } from "@/lib/data";
+import { getAssignments, getMySubmissions, getTalkCount, gradingSubmissions } from "@/lib/data";
+import { talkHref } from "@/lib/guild-talk";
 import { recoverAndKick } from "@/lib/grading/queue";
 import { createClient } from "@/lib/supabase/server";
 import { TrackGrading } from "@/components/grading-provider";
+import { PanelLink } from "../../panel-link";
 import { SubmitForm } from "./submit-form";
 import { AttemptList } from "./attempt-list";
 
@@ -25,6 +27,8 @@ export async function QuestDetail({ params }: { params: Promise<{ courseId: stri
         .in("submission_id", subs.map((s) => s.id))
     : { data: [] };
   const canSubmit = (assignment.is_active || ctx.isTeacher) && !ctx.course.archived_at;
+  const canDiscuss = ctx.isTeacher || (ctx.course.guild_talk_enabled && assignment.discussion_enabled);
+  const talkCount = canDiscuss ? await getTalkCount(courseId, assignmentId) : 0;
   const inFlight = gradingSubmissions(subs, [assignment]);
 
   return (
@@ -49,6 +53,11 @@ export async function QuestDetail({ params }: { params: Promise<{ courseId: stri
           <p className="mt-3 text-sm text-ink-soft">
             培養能力：{assignment.competencies.map((c) => `${c.name}（×${c.weight}）`).join("、")}
           </p>
+        )}
+        {canDiscuss && (
+          <PanelLink href={talkHref(courseId, { quest: assignmentId })} className="btn-ghost mt-4 px-3 py-1.5">
+            💬 到公會討論這個任務{talkCount > 0 && `（${talkCount}）`}
+          </PanelLink>
         )}
       </section>
 

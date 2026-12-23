@@ -66,6 +66,7 @@ export type CourseContext = {
     files_deleted_at: string | null;
     mentor_persona: string;
     leaderboard_enabled: boolean;
+    guild_talk_enabled: boolean;
   };
   role: CourseRole;
   nickname: string;
@@ -80,7 +81,7 @@ export const getCourseContext = cache(async (courseId: string): Promise<CourseCo
   const [{ data: course }, { data: member }] = await Promise.all([
     supabase
       .from("courses")
-      .select("id, name, term, join_code, join_enabled, archived_at, files_deleted_at, mentor_persona, leaderboard_enabled")
+      .select("id, name, term, join_code, join_enabled, archived_at, files_deleted_at, mentor_persona, leaderboard_enabled, guild_talk_enabled")
       .eq("id", courseId)
       .maybeSingle(),
     supabase

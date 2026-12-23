@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useGrading } from "@/components/grading-provider";
+import { InPanel } from "./panel-link";
 
 /** 側邊面板（手機從底部滑出）。不擋住後面的島嶼，走路時可以繼續看內容 */
 export function SidePanel({ label, children }: { label: string; children: React.ReactNode }) {
@@ -40,7 +41,9 @@ export function SidePanel({ label, children }: { label: string; children: React.
           ✕ 關閉
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 pb-8">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 pb-8">
+        <InPanel value>{children}</InPanel>
+      </div>
     </aside>
   );
 }

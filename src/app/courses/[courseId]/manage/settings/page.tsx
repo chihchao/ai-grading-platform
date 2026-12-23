@@ -31,7 +31,7 @@ async function Settings({ params }: { params: Promise<{ courseId: string }> }) {
       <JoinCodePanel courseId={courseId} code={c.join_code} enabled={c.join_enabled} archived={Boolean(c.archived_at)} />
       <SettingsForm
         courseId={courseId}
-        initial={{ name: c.name, term: c.term, mentorPersona: c.mentor_persona, leaderboardEnabled: c.leaderboard_enabled }}
+        initial={{ name: c.name, term: c.term, mentorPersona: c.mentor_persona, leaderboardEnabled: c.leaderboard_enabled, guildTalkEnabled: c.guild_talk_enabled }}
       />
       <section className="card p-5">
         <h2 className="heading text-lg">💾 儲存空間</h2>

@@ -51,7 +51,7 @@ async function requireCourseTeacher(courseId: string) {
 
 export async function updateCourseSettings(
   courseId: string,
-  input: { name: string; term: string; mentorPersona: string; leaderboardEnabled: boolean },
+  input: { name: string; term: string; mentorPersona: string; leaderboardEnabled: boolean; guildTalkEnabled: boolean },
 ): Promise<ActionResult> {
   if (!(await requireCourseTeacher(courseId))) return fail("權限不足");
   const parsed = z
@@ -60,6 +60,7 @@ export async function updateCourseSettings(
       term: z.string().trim().max(50),
       mentorPersona: z.string().trim().max(300, "導師人設最多 300 字"),
       leaderboardEnabled: z.boolean(),
+      guildTalkEnabled: z.boolean(),
     })
     .safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0].message);
@@ -71,6 +72,7 @@ export async function updateCourseSettings(
       term: parsed.data.term,
       mentor_persona: parsed.data.mentorPersona || "一位睿智、幽默又溫暖的老魔法師導師，稱呼學生為「年輕的冒險者」",
       leaderboard_enabled: parsed.data.leaderboardEnabled,
+      guild_talk_enabled: parsed.data.guildTalkEnabled,
     })
     .eq("id", courseId);
   if (error) return fail(dbError(error));

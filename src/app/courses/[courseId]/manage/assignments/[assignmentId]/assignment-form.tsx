@@ -16,6 +16,7 @@ const toFields = (initial: Initial | null) => ({
   difficulty: String(initial?.difficulty ?? 1),
   questType: initial?.questType ?? "main",
   isActive: initial?.isActive ?? true,
+  discussionEnabled: initial?.discussionEnabled ?? true,
 });
 
 export function AssignmentForm({ courseId, initial }: { courseId: string; initial: Initial | null }) {
@@ -86,6 +87,13 @@ export function AssignmentForm({ courseId, initial }: { courseId: string; initia
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={v.isActive} onChange={(e) => setV({ ...v, isActive: e.target.checked })} className="size-4 accent-[var(--accent)]" />
         開放繳交
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" checked={v.discussionEnabled} onChange={(e) => setV({ ...v, discussionEnabled: e.target.checked })} className="mt-0.5 size-4 accent-[var(--accent)]" />
+        <span>
+          開放在公會討論
+          <span className="block text-xs text-ink-soft">關閉後學生看不到這個任務的討論，適合考試用途。</span>
+        </span>
       </label>
 
       {error && <p role="alert" className="rounded-xl bg-bad-soft p-3 text-sm text-bad">{error}</p>}

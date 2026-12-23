@@ -5,6 +5,7 @@ import { AnnouncementList } from "@/components/announcement-list";
 import { newestTime } from "@/lib/announcements";
 import { getCourseContext } from "@/lib/auth";
 import { getAnnouncements, getAssignments } from "@/lib/data";
+import { GuildHeader } from "./guild-header";
 
 /** 冒險者公會的公告；完整頁面與側邊面板共用 */
 export async function GuildBoard({ params }: { params: Promise<{ courseId: string }> }) {
@@ -18,17 +19,18 @@ export async function GuildBoard({ params }: { params: Promise<{ courseId: strin
 
   return (
     <div className="space-y-4">
-      <div className="flex items-end gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm text-ink-soft">冒險者公會</p>
-          <h1 className="heading text-2xl">📢 公告</h1>
-        </div>
-        {ctx.isTeacher && (
-          <Link href={`/courses/${courseId}/manage/announcements`} className="btn-ghost px-3 py-1.5">
-            管理公告
-          </Link>
-        )}
-      </div>
+      <GuildHeader
+        ctx={ctx}
+        tab="news"
+        view="news"
+        action={
+          ctx.isTeacher && (
+            <Link href={`/courses/${courseId}/manage/announcements`} className="btn-ghost px-3 py-1.5">
+              管理公告
+            </Link>
+          )
+        }
+      />
       <AnnouncementList
         items={items.map((a) => ({
           id: a.id,

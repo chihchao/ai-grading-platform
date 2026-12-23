@@ -19,6 +19,7 @@ const schema = z.object({
   difficulty: z.coerce.number().int().min(1).max(5),
   questType: z.enum(["main", "side"]),
   isActive: z.boolean(),
+  discussionEnabled: z.boolean(),
 });
 
 export type AssignmentInput = z.input<typeof schema>;
@@ -43,6 +44,7 @@ export async function saveAssignment(input: AssignmentInput): Promise<ActionResu
     difficulty: v.difficulty,
     quest_type: v.questType,
     is_active: v.isActive,
+    discussion_enabled: v.discussionEnabled,
     updated_at: new Date().toISOString(),
   };
   const supabase = await createClient();

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { splitLinks } from "@/lib/announcements";
+import { LinkedText } from "@/components/linked-text";
 
 export type AnnouncementItem = {
   id: string;
@@ -41,15 +41,7 @@ export function AnnouncementList({ items, onRead }: { items: AnnouncementItem[];
           <h2 className="heading mt-1.5 text-lg leading-snug break-words">{a.title}</h2>
           {a.body && (
             <p className="mt-2 text-[15px] leading-relaxed break-words whitespace-pre-wrap">
-              {splitLinks(a.body).map((part, i) =>
-                part.href ? (
-                  <a key={i} href={part.href} target="_blank" rel="noopener noreferrer" className="break-all text-info underline">
-                    {part.text}
-                  </a>
-                ) : (
-                  part.text
-                ),
-              )}
+              <LinkedText text={a.body} />
             </p>
           )}
           {a.quest && (
