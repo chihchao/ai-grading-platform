@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { COURSE_ISLAND_R, type Place } from "@/lib/island/course-island";
+import type { Point } from "@/lib/island/layout";
+import { SHAPE_SAMPLES, type IslandShape } from "@/lib/island/shape";
 import type { TimeOfDay } from "./palette";
 
 const WATER = {
@@ -19,12 +20,16 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
-/** 海水只圍在群島周圍，邊緣是柔軟的曲線；輪廓公式與 islandOutline 相同 */
+/** 海水只圍在群島周圍，邊緣是柔軟的曲線；輪廓讀自 uShapes，每座島一列 */
 const fragment = `
-uniform vec3 uIslands[COUNT];
+uniform vec2 uIslands[COUNT];
+uniform sampler2D uShapes;
 uniform vec3 uShallow, uDeep, uFoam;
-uniform float uTime, uRadius;
+uniform float uTime;
 varying vec2 vP;
+float coast(int island, int i) {
+  return texelFetch(uShapes, ivec2(i % SAMPLES, island), 0).r;
+}
 float smin(float a, float b, float k) {
   float h = max(k - abs(a - b), 0.0) / k;
   return min(a, b) - h * h * k * 0.25;
@@ -32,9 +37,13 @@ float smin(float a, float b, float k) {
 void main() {
   float shore = 1e3, sea = 1e3;
   for (int i = 0; i < COUNT; i++) {
-    vec2 q = vP - uIslands[i].xy;
-    float a = atan(q.y, q.x), ph = uIslands[i].z;
-    float d = length(q) - (uRadius + 0.1 + 0.16 * sin(3.0 * a + ph) + 0.09 * sin(5.0 * a + ph * 2.0));
+    vec2 q = vP - uIslands[i];
+    float t = (atan(q.y, q.x) / 6.2831853 + 1.0) * float(SAMPLES);
+    int k = int(floor(t));
+    float from = coast(i, k), to = coast(i, k + 1);
+    // 岸線傾斜時換算成垂直距離，浪線的粗細才會一致
+    float slope = (to - from) * float(SAMPLES) / 6.2831853 / max(length(q), from);
+    float d = (length(q) - mix(from, to, fract(t)) - 0.1) / sqrt(1.0 + slope * slope);
     shore = min(shore, d);
     sea = smin(sea, d, 5.0);
   }
@@ -54,20 +63,28 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export function Sea({ places, phases, extent, radius = COURSE_ISLAND_R, time, still }: { places: Place[]; phases: number[]; extent: number; /** 每座島的半徑 */ radius?: number; time: TimeOfDay; still: boolean }) {
+export function Sea({ places, shapes, extent, time, still }: { places: Point[]; shapes: IslandShape[]; extent: number; time: TimeOfDay; still: boolean }) {
   const material = useRef<THREE.ShaderMaterial>(null);
+  const coasts = useMemo(() => {
+    const data = new Float32Array(Math.max(1, shapes.length) * SHAPE_SAMPLES);
+    shapes.forEach((s, i) => data.set(s.samples, i * SHAPE_SAMPLES));
+    const texture = new THREE.DataTexture(data, SHAPE_SAMPLES, Math.max(1, shapes.length), THREE.RedFormat, THREE.FloatType);
+    texture.needsUpdate = true;
+    return texture;
+  }, [shapes]);
+  useEffect(() => () => coasts.dispose(), [coasts]);
   const args = useMemo((): [THREE.ShaderMaterialParameters] => {
     const c = WATER[time];
     return [
       {
-        defines: { COUNT: places.length },
+        defines: { COUNT: places.length, SAMPLES: SHAPE_SAMPLES },
         uniforms: {
-          uIslands: { value: places.map((p, i) => new THREE.Vector3(p.x, p.z, phases[i])) },
+          uIslands: { value: places.map((p) => new THREE.Vector2(p.x, p.z)) },
+          uShapes: { value: coasts },
           uShallow: { value: new THREE.Color(c.shallow) },
           uDeep: { value: new THREE.Color(c.deep) },
           uFoam: { value: new THREE.Color(c.foam) },
           uTime: { value: 0 },
-          uRadius: { value: radius },
         },
         vertexShader: vertex,
         fragmentShader: fragment,
@@ -79,7 +96,7 @@ export function Sea({ places, phases, extent, radius = COURSE_ISLAND_R, time, st
         stencilZPass: THREE.ReplaceStencilOp,
       },
     ];
-  }, [places, phases, radius, time]);
+  }, [places, coasts, time]);
   useFrame(({ clock }) => {
     if (material.current && !still) material.current.uniforms.uTime.value = clock.elapsedTime;
   });

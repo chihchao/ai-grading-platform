@@ -32,7 +32,7 @@ export function SidePanel({ label, children }: { label: string; children: React.
       tabIndex={-1}
       aria-label={label}
       data-panel
-      className={`slide-panel fixed inset-x-0 bottom-0 z-30 flex h-[72dvh] flex-col rounded-t-3xl border border-line bg-bg shadow-2xl transition-transform duration-300 outline-none sm:top-14 sm:left-auto sm:h-auto sm:w-[30rem] sm:rounded-none sm:rounded-l-3xl ${
+      className={`slide-panel board fixed inset-x-0 bottom-0 z-30 flex flex-col max-sm:h-[72dvh] transition-transform duration-300 outline-none max-sm:rounded-b-none max-sm:border-b-0 sm:top-18 sm:right-3 sm:bottom-5 sm:left-auto sm:w-[30rem] ${
         infusion ? "max-sm:translate-y-full" : "" // 手機上先讓開，才看得到注入動畫
       }`}
     >

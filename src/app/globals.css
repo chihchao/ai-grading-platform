@@ -19,7 +19,18 @@
   --bad-soft: #f8dcd8;
   --info: #2c6fb0;
   --info-soft: #dbe8f6;
-  --shadow: 0 1px 0 rgb(43 33 24 / 0.04), 0 6px 18px -8px rgb(43 33 24 / 0.25);
+  /* 立體造型：上緣受光、下緣是看得到厚度的側面 */
+  --shine: rgb(255 255 255 / 0.9);
+  --side: #d3b98f;
+  --accent-side: #a34410;
+  --bad-side: #dba79f;
+  --well: inset 0 2px 4px rgb(43 33 24 / 0.22), inset 0 -1px 0 rgb(255 255 255 / 0.7);
+  --wood: #dba869;
+  --wood-light: #ebc48e;
+  --wood-side: #9c6735;
+  --wood-ink: #3a2413;
+  --drop: rgb(43 33 24 / 0.35);
+  --shadow: inset 0 2px 0 var(--shine), 0 4px 0 var(--side), 0 12px 18px -8px var(--drop);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -41,7 +52,16 @@
     --bad-soft: #3a1f1c;
     --info: #6aa7e0;
     --info-soft: #1b2b3c;
-    --shadow: 0 1px 0 rgb(0 0 0 / 0.3), 0 8px 22px -10px rgb(0 0 0 / 0.7);
+    --shine: rgb(255 255 255 / 0.1);
+    --side: #4a3a29;
+    --accent-side: #a3531c;
+    --bad-side: #6b332c;
+    --well: inset 0 2px 4px rgb(0 0 0 / 0.6), inset 0 -1px 0 rgb(255 255 255 / 0.07);
+    --wood: #5c4129;
+    --wood-light: #775637;
+    --wood-side: #33220f;
+    --wood-ink: #f7ead3;
+    --drop: rgb(0 0 0 / 0.7);
   }
 }
 
@@ -85,29 +105,102 @@ body {
 @utility card {
   @apply rounded-2xl border border-line bg-surface shadow-card;
 }
+/* 木框告示牌：任務面板、選單與結算視窗 */
+@utility board {
+  border: 7px solid var(--wood);
+  border-radius: 1.75rem;
+  background: var(--bg);
+  box-shadow:
+    inset 0 2px 5px var(--drop),
+    0 -1px 0 1px var(--wood-light),
+    0 7px 0 1px var(--wood-side),
+    0 22px 32px -8px var(--drop);
+}
+/* 整塊木板：導覽列 */
+@utility plank {
+  border-radius: 1rem;
+  color: var(--wood-ink);
+  background: linear-gradient(var(--wood-light), var(--wood) 45%);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.25),
+    0 5px 0 var(--wood-side),
+    0 12px 18px -6px var(--drop);
+}
+/* 凹槽與裡面的圓柱：經驗值與能力值 */
+@utility groove {
+  @apply rounded-full bg-bg-deep p-0.5;
+  box-shadow: var(--well);
+}
+@utility rod {
+  @apply h-full rounded-full;
+  min-width: 0.5rem;
+  background-image: linear-gradient(rgb(255 255 255 / 0.65), rgb(255 255 255 / 0.1) 45%, rgb(0 0 0 / 0.22));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+/* 浮凸的硬幣：已取得的徽章與頭像 */
+@utility medal {
+  background: radial-gradient(circle at 35% 25%, #ffe9a8, #f2bb3c 65%);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.7),
+    inset 0 0 0 3px rgb(160 100 10 / 0.18),
+    0 4px 0 #b07d16,
+    0 8px 10px -4px var(--drop);
+}
+@utility well {
+  background: var(--bg-deep);
+  box-shadow: var(--well);
+}
+/* 有厚度的字：分數與等級 */
+@utility emboss {
+  text-shadow:
+    0 1px 0 var(--accent-side),
+    0 2px 0 var(--accent-side),
+    0 3px 0 var(--accent-side),
+    0 6px 8px var(--drop);
+}
 @utility btn {
+  --btn-side: var(--side);
   @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition
     disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2
     focus-visible:outline-accent;
+  box-shadow:
+    inset 0 1.5px 0 var(--btn-shine, var(--shine)),
+    0 3px 0 var(--btn-side),
+    0 7px 9px -4px var(--drop);
+  /* 按下去，或對應的面板正開著 */
+  &:active:not(:disabled),
+  &[aria-expanded="true"] {
+    translate: 0 2px;
+    box-shadow:
+      inset 0 2px 3px rgb(0 0 0 / 0.18),
+      0 1px 0 var(--btn-side);
+  }
 }
 @utility btn-primary {
   @apply btn bg-accent text-accent-ink hover:brightness-105 active:brightness-95;
+  --btn-side: var(--accent-side);
+  --btn-shine: rgb(255 255 255 / 0.4);
 }
 @utility btn-ghost {
   @apply btn border border-line bg-surface text-ink hover:bg-surface-2;
 }
 @utility btn-danger {
   @apply btn border border-bad/40 bg-bad-soft text-bad hover:brightness-105;
+  --btn-side: var(--bad-side);
 }
 @utility input {
   @apply w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-soft/70
-    focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30;
+    focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30
+    shadow-(--well);
 }
 @utility label {
   @apply mb-1 block text-sm font-medium text-ink-soft;
 }
 @utility chip {
   @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 1.5px 0 rgb(0 0 0 / 0.16);
 }
 @utility heading {
   @apply font-display tracking-wide;

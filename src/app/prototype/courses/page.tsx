@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CoursesHome } from "@/components/courses-home";
+import { TopBarShell } from "@/components/top-bar";
 
 export const metadata: Metadata = { title: "課程群島原型" };
 
@@ -17,8 +18,13 @@ async function Prototype({ searchParams }: { searchParams: Promise<{ n?: string 
 export default function Page({ searchParams }: PageProps<"/prototype/courses">) {
   if (process.env.NODE_ENV !== "development") notFound();
   return (
-    <Suspense>
-      <Prototype searchParams={searchParams as Promise<{ n?: string }>} />
-    </Suspense>
+    <>
+      <TopBarShell>
+        <button className="btn-ghost px-3 py-1.5">登出</button>
+      </TopBarShell>
+      <Suspense>
+        <Prototype searchParams={searchParams as Promise<{ n?: string }>} />
+      </Suspense>
+    </>
   );
 }

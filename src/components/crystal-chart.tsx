@@ -24,7 +24,7 @@ export function CrystalChart({ crystal }: { crystal: CrystalResult }) {
   const step = Math.min(0.2, 1.2 / n);
 
   return (
-    <div className="flex items-center gap-4 rounded-2xl bg-surface-2 p-4 text-left">
+    <div className="flex items-center gap-4 card p-4 text-left">
       <svg viewBox={`0 0 100 ${shape.height}`} className={`${shape.className} w-auto shrink-0`} aria-hidden>
         <polygon points={strip(shape.profile, -1, 1)} fill={UNLIT} />
         {facets.map((f, i) => (

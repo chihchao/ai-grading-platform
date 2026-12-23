@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { GUILD, STATUS_TEXT, islandRadius, questSpots, type IslandQuest, type Place, type QuestSpot } from "@/lib/island/layout";
+import { courseShape, type IslandShape } from "@/lib/island/shape";
 import { IslandWorld, type Direction } from "@/lib/island/world";
 import { Avatar, carryHeight } from "./avatar";
 import { Building, markerHeight } from "./buildings";
@@ -16,8 +17,8 @@ import { useStill } from "./scene-host";
 import { SKY, type TimeOfDay } from "./palette";
 
 const FOV = 42;
-/** 側邊面板在寬螢幕上的寬度（side-panel.tsx 的 30rem） */
-const PANEL_WIDTH = 480;
+/** 側邊面板在寬螢幕上占用的寬度（side-panel.tsx 的 30rem 加上右邊距） */
+const PANEL_WIDTH = 492;
 
 const KEYS: Record<string, Direction> = {
   w: "up", arrowup: "up", s: "down", arrowdown: "down",
@@ -28,13 +29,13 @@ type LabelledPlace = Place & { labelHeight: number };
 type Labels = RefObject<Map<string, HTMLButtonElement>>;
 
 /** 每格依序：移動角色 → 擺鏡頭 → 更新標籤位置。放在場景最前面，讓其他元件讀到這一格的數值。 */
-function Director({ world, places, radius, labels, panelOpen }: { world: IslandWorld; places: LabelledPlace[]; radius: number; labels: Labels; panelOpen: boolean }) {
+function Director({ world, places, shape, labels, panelOpen }: { world: IslandWorld; places: LabelledPlace[]; shape: IslandShape; labels: Labels; panelOpen: boolean }) {
   const size = useThree((s) => s.size);
   const ring = useRef<THREE.Mesh>(null);
   const v = useMemo(() => new THREE.Vector3(), []);
   const shift = useRef({ x: 0, y: 0 });
 
-  useEffect(() => world.setViewport(size.width / size.height, FOV, radius), [world, size, radius]);
+  useEffect(() => world.setViewport(size.width / size.height, FOV, shape), [world, size, shape]);
 
   useFrame(({ camera }, dt) => {
     world.update(Math.min(dt, 0.05));
@@ -170,6 +171,8 @@ function Label({ id, labels, world, title, note, dim = false }: { id: string; la
 }
 
 export type IslandSceneProps = {
+  /** 決定島的形狀 */
+  courseId: string;
   /** 順序就是位置順序，要固定（例如依建立時間） */
   quests: IslandQuest[];
   email: string;
@@ -189,7 +192,7 @@ export type IslandSceneProps = {
   onQuestLeave: (questId: string) => void;
 };
 
-export default function IslandScene({ quests, email, level, time, panelOpen = false, celebration = null, infusion = null, onStage, guild, onQuestEnter, onQuestLeave }: IslandSceneProps) {
+export default function IslandScene({ courseId, quests, email, level, time, panelOpen = false, celebration = null, infusion = null, onStage, guild, onQuestEnter, onQuestLeave }: IslandSceneProps) {
   const [world] = useState(() => new IslandWorld());
   const spots = useMemo(() => questSpots(quests), [quests]);
   const hasGuild = guild !== undefined;
@@ -198,12 +201,13 @@ export default function IslandScene({ quests, email, level, time, panelOpen = fa
     [spots, hasGuild],
   );
   const radius = islandRadius(quests.length);
+  const shape = useMemo(() => courseShape(courseId, radius), [courseId, radius]);
   const labels = useRef(new Map<string, HTMLButtonElement>());
   const stage = useRef<HTMLDivElement>(null);
   const still = useStill();
   const sky = SKY[time];
 
-  useEffect(() => world.setIsland(places, radius), [world, places, radius]);
+  useEffect(() => world.setIsland(places, shape), [world, places, shape]);
   useEffect(() => world.setHandlers(onQuestEnter, onQuestLeave), [world, onQuestEnter, onQuestLeave]);
 
   useEffect(() => (still ? undefined : onStage?.()), [still, onStage]);
@@ -276,7 +280,7 @@ export default function IslandScene({ quests, email, level, time, panelOpen = fa
     <div className="absolute inset-0 overflow-hidden">
       <div ref={stage} className="absolute inset-0 touch-none">
         <Canvas flat gl={{ stencil: true }} shadows="percentage" dpr={[1, 2]} camera={{ fov: FOV, near: 0.1, far: 120 }}>
-          <Director world={world} places={places} radius={radius} labels={labels} panelOpen={panelOpen} />
+          <Director world={world} places={places} shape={shape} labels={labels} panelOpen={panelOpen} />
           <color attach="background" args={[sky.background]} />
           <hemisphereLight args={[sky.hemi[0], sky.hemi[1], sky.hemiPower]} />
           <directionalLight
@@ -290,12 +294,12 @@ export default function IslandScene({ quests, email, level, time, panelOpen = fa
             shadow-normalBias={0.04}
             shadow-radius={5}
             shadow-intensity={0.6}
-            shadow-camera-left={-radius - 1}
-            shadow-camera-right={radius + 1}
-            shadow-camera-top={radius + 1}
-            shadow-camera-bottom={-radius - 1}
+            shadow-camera-left={-shape.reach - 1}
+            shadow-camera-right={shape.reach + 1}
+            shadow-camera-top={shape.reach + 1}
+            shadow-camera-bottom={-shape.reach - 1}
           />
-          <Land radius={radius} questCount={quests.length} time={time} still={still} onGround={(p) => world.walkTo(p)} />
+          <Land shape={shape} time={time} still={still} onGround={(p) => world.walkTo(p)} />
           <Buildings world={world} spots={spots} places={places} guild={guild} still={still} />
           <Avatar email={email} level={level} world={world} still={still} />
           {infusion && !still && <Infusion key={infusion.id} infusion={infusion} world={world} spots={spots} height={carryHeight(email, level)} />}

@@ -1,21 +1,22 @@
 /** 島體與花木：首頁群島與課程島嶼共用 */
 import * as THREE from "three";
-import { COURSE_ISLAND_R, islandOutline } from "@/lib/island/course-island";
+import { COURSE_ISLAND_R } from "@/lib/island/course-island";
+import type { IslandShape } from "@/lib/island/shape";
 import { FLOWER_HEIGHT, FLOWER_STEM } from "./geometry";
 import { TOY } from "./palette";
 import type { ToyKit, V3 } from "./toy-kit";
 
 type Ring = { offset: number; y: number };
 
-/** 沿著島的輪廓一圈圈往下的曲面；第一圈會收到中心 */
-export function blob(radius: number, phase: number, rings: Ring[], segments: number, jitter?: () => number): THREE.BufferGeometry {
+/** 沿著輪廓（角度 → 半徑）一圈圈往下的曲面；第一圈會收到中心 */
+export function blob(outline: (a: number) => number, rings: Ring[], segments: number, jitter?: () => number): THREE.BufferGeometry {
   const wobble = Array.from({ length: segments }, () => jitter?.() ?? 0);
   const position = [0, rings[0].y, 0];
   const index: number[] = [];
   rings.forEach(({ offset, y }, i) => {
     for (let s = 0; s < segments; s++) {
       const a = (s / segments) * Math.PI * 2;
-      const r = islandOutline(a, phase) + radius - COURSE_ISLAND_R + offset + wobble[s];
+      const r = outline(a) + offset + wobble[s];
       position.push(Math.cos(a) * r, y, Math.sin(a) * r);
       const n = (s + 1) % segments;
       const [p, q] = [1 + i * segments + s, 1 + i * segments + n];
@@ -64,16 +65,16 @@ export function flowers(k: ToyKit, p: V3, tone: number, petal = "#ffffff", size 
 }
 
 /** 淺色岩壁與草地；島面高度為 0，岩壁往下伸進海裡 */
-export function islandBase(k: ToyKit, radius: number, phase: number, height: number, rnd: () => number) {
-  const detail = Math.sqrt(radius / COURSE_ISLAND_R);
+export function islandBase(k: ToyKit, shape: IslandShape, height: number, rnd: () => number) {
+  const detail = Math.sqrt(shape.radius / COURSE_ISLAND_R);
   k.add(
-    blob(radius, phase, [{ offset: -0.1, y: -0.2 }, { offset: 0, y: -0.24 }, { offset: 0.03, y: -height * 0.5 }, { offset: 0.1, y: -height - 0.4 }], Math.round(46 * detail), () => (rnd() - 0.5) * 0.09),
+    blob(shape.at, [{ offset: -0.1, y: -0.2 }, { offset: 0, y: -0.24 }, { offset: 0.03, y: -height * 0.5 }, { offset: 0.1, y: -height - 0.4 }], Math.round(52 * detail), () => (rnd() - 0.5) * 0.09),
     TOY.cliff[Math.floor(rnd() * TOY.cliff.length)],
     undefined,
     { flat: true, shade: 0.16 },
   );
   k.add(
-    blob(radius, phase, [{ offset: -0.5, y: 0 }, { offset: -0.12, y: 0 }, { offset: 0.03, y: -0.05 }, { offset: 0.08, y: -0.16 }, { offset: 0.02, y: -0.28 }], Math.round(72 * detail)),
+    blob(shape.at, [{ offset: -0.5, y: 0 }, { offset: -0.12, y: 0 }, { offset: 0.03, y: -0.05 }, { offset: 0.08, y: -0.16 }, { offset: 0.02, y: -0.28 }], Math.round(90 * detail)),
     TOY.grass,
     undefined,
     { shade: 0.06 },

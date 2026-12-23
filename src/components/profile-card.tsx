@@ -9,14 +9,14 @@ export function XpBar({ profile }: { profile: PlayerProfile }) {
         <span>下一級 {profile.nextLevelXp.toLocaleString()}</span>
       </div>
       <div
-        className="h-3 overflow-hidden rounded-full bg-surface-2"
+        className="groove h-4.5"
         role="progressbar"
         aria-valuenow={pct}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label="升級進度"
       >
-        <div className="h-full rounded-full bg-gradient-to-r from-accent to-gold transition-all" style={{ width: `${pct}%` }} />
+        <div className="rod bg-accent transition-all" style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -26,7 +26,7 @@ export function ProfileCard({ profile, nickname }: { profile: PlayerProfile; nic
   return (
     <section className="card p-5">
       <div className="flex items-center gap-4">
-        <div className="grid size-16 shrink-0 place-items-center rounded-2xl bg-accent-soft text-3xl" aria-hidden>
+        <div className="grid size-16 shrink-0 place-items-center medal rounded-2xl text-3xl" aria-hidden>
           🧙
         </div>
         <div className="min-w-0">
@@ -54,15 +54,15 @@ export function Achievements({ profile }: { profile: PlayerProfile }) {
       {stats.length === 0 ? (
         <p className="text-sm text-ink-soft">完成任務後，AI 會依任務培養的能力替你加點。</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-3">
           {stats.map(([name, value]) => (
             <li key={name}>
-              <div className="flex justify-between text-sm">
+              <div className="flex items-end justify-between text-sm">
                 <span>{name}</span>
-                <span className="tabular-nums text-ink-soft">{value}</span>
+                <span className="chip bg-info-soft tabular-nums text-info">{value}</span>
               </div>
-              <div className="mt-1 h-1.5 rounded-full bg-surface-2">
-                <div className="h-full rounded-full bg-info" style={{ width: `${Math.min(100, (value / maxStat) * 100)}%` }} />
+              <div className="groove mt-1.5 h-4">
+                <div className="rod bg-info" style={{ width: `${Math.min(100, (value / maxStat) * 100)}%` }} />
               </div>
             </li>
           ))}
@@ -70,15 +70,15 @@ export function Achievements({ profile }: { profile: PlayerProfile }) {
       )}
 
       <h3 className="heading mt-5 mb-2 text-base">成就徽章</h3>
-      <ul className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(3.5rem,4.25rem))] gap-x-2.5 gap-y-3.5">
         {BADGE_CATALOG.map((b) => {
           const earned = profile.badges.includes(b.id);
           return (
             <li
               key={b.id}
               title={`${b.name}：${b.desc}${earned ? "" : "（未取得）"}`}
-              className={`grid aspect-square place-items-center rounded-xl border text-2xl ${
-                earned ? "border-gold/60 bg-accent-soft" : "border-line bg-surface-2 opacity-35 grayscale"
+              className={`grid aspect-square place-items-center rounded-full text-2xl ${
+                earned ? "medal" : "well *:opacity-35 *:grayscale"
               }`}
             >
               <span aria-hidden>{b.icon}</span>

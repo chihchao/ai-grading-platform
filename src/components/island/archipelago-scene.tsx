@@ -5,15 +5,19 @@ import Link from "next/link";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { COURSE_ISLAND_R, archipelago, assignThemes, facings, islandLinks, islandPhase, type Place, type Theme } from "@/lib/island/course-island";
+import { COURSE_ISLAND_R, archipelago, assignThemes, facings, type Place, type Theme } from "@/lib/island/course-island";
 import { hashString } from "@/lib/island/random";
-import { buildIsland, buildLinks, type Mover } from "./course-themes";
+import { courseShape, shapeReach, type IslandShape } from "@/lib/island/shape";
+import { buildIsland, type Mover } from "./course-themes";
+import { blob } from "./nature";
 import { SKY, type TimeOfDay } from "./palette";
 import { Sea } from "./sea";
 
 export type ArchipelagoCourse = { id: string; name: string; note: string };
 
 type Labels = RefObject<Map<string, HTMLElement>>;
+
+const REACH = shapeReach(COURSE_ISLAND_R);
 
 /** 視野窄、距離遠，看起來接近等角插圖 */
 const FOV = 20;
@@ -23,14 +27,14 @@ const TILT = { landscape: 0.95, portrait: 0.82 };
 function CameraRig({ places, still }: { places: Place[]; still: boolean }) {
   const { camera, gl, size } = useThree();
   const controls = useRef<OrbitControls>(null);
-  const halfW = Math.max(0, ...places.map((p) => Math.abs(p.x))) + COURSE_ISLAND_R + 0.6;
+  const halfW = Math.max(0, ...places.map((p) => Math.abs(p.x))) + REACH + 0.6;
   const halfD = Math.max(0, ...places.map((p) => Math.abs(p.z)));
 
   useEffect(() => {
     const tilt = size.width < size.height ? TILT.portrait : TILT.landscape;
     const t = Math.tan((FOV * Math.PI) / 360);
     const wide = (halfW + 2) / (t * (size.width / size.height));
-    const tall = ((halfD + COURSE_ISLAND_R) * Math.cos(tilt) + 4) / t;
+    const tall = ((halfD + REACH) * Math.cos(tilt) + 4) / t;
     const distance = Math.max(wide, tall, 32) + (halfD + 1) * Math.sin(tilt);
     const c = new OrbitControls(camera, gl.domElement);
     c.target.set(0, 1.2, 0);
@@ -61,7 +65,7 @@ function CameraRig({ places, still }: { places: Place[]; still: boolean }) {
 }
 
 /** 課名標籤掛在島朝向鏡頭的那一側，不擋住建築 */
-function LabelTracker({ courses, places, labels }: { courses: ArchipelagoCourse[]; places: Place[]; labels: Labels }) {
+function LabelTracker({ courses, places, shapes, labels }: { courses: ArchipelagoCourse[]; places: Place[]; shapes: IslandShape[]; labels: Labels }) {
   const v = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ camera, size }) => {
     camera.updateMatrixWorld();
@@ -69,7 +73,8 @@ function LabelTracker({ courses, places, labels }: { courses: ArchipelagoCourse[
     courses.forEach((c, i) => {
       const el = labels.current.get(c.id);
       if (!el) return;
-      v.set(places[i].x + Math.sin(near) * COURSE_ISLAND_R, places[i].y - 0.3, places[i].z + Math.cos(near) * COURSE_ISLAND_R).project(camera);
+      const shore = shapes[i].at(Math.PI / 2 - near);
+      v.set(places[i].x + Math.sin(near) * shore, places[i].y - 0.3, places[i].z + Math.cos(near) * shore).project(camera);
       const x = ((v.x + 1) / 2) * size.width;
       const y = ((1 - v.y) / 2) * size.height;
       el.style.zIndex = String(Math.round((1 - v.z) * 1e5)); // 近的在上
@@ -104,8 +109,8 @@ function CourseIsland({
   courseId,
   theme,
   place,
+  shape,
   turn,
-  linkAngles,
   active,
   still,
   onActive,
@@ -114,16 +119,16 @@ function CourseIsland({
   courseId: string;
   theme: Theme;
   place: Place;
+  shape: IslandShape;
   turn: number;
-  linkAngles: number[];
   active: boolean;
   still: boolean;
   onActive: (id: string | null) => void;
   onSelect: (id: string) => void;
 }) {
   const model = useMemo(
-    () => buildIsland(theme, hashString(courseId), islandPhase(courseId), place.y, turn, linkAngles),
-    [courseId, theme, place.y, turn, linkAngles],
+    () => buildIsland(theme, hashString(courseId), shape, place.y, turn),
+    [courseId, theme, shape, place.y, turn],
   );
   useEffect(
     () => () => {
@@ -132,6 +137,9 @@ function CourseIsland({
     },
     [model],
   );
+  // 點擊範圍：沿著岸線的柱體，不必逐一比對細小零件
+  const hitArea = useMemo(() => blob(shape.at, [{ offset: -0.5, y: place.y + 1.2 }, { offset: 0, y: 0 }], 40), [shape, place.y]);
+  useEffect(() => () => hitArea.dispose(), [hitArea]);
   const root = useRef<THREE.Group>(null);
   const lift = useRef(0);
   useFrame((_, dt) => {
@@ -150,9 +158,8 @@ function CourseIsland({
           <MovingPart key={i} mover={m} still={still} />
         ))}
       </group>
-      {/* 點擊範圍用簡單的圓柱，不必逐一比對細小零件 */}
       <mesh
-        position-y={place.y / 2 + 0.6}
+        geometry={hitArea}
         onClick={(e) => {
           e.stopPropagation();
           if (e.delta <= 6) onSelect(courseId); // 拖曳視角時不進入
@@ -163,7 +170,6 @@ function CourseIsland({
         }}
         onPointerOut={() => onActive(null)}
       >
-        <cylinderGeometry args={[COURSE_ISLAND_R * 0.8, COURSE_ISLAND_R, place.y + 1.2, 20]} />
         <meshBasicMaterial visible={false} />
       </mesh>
     </group>
@@ -171,15 +177,6 @@ function CourseIsland({
 }
 
 const noRaycast = () => {};
-
-function Links({ geometry }: { geometry: THREE.BufferGeometry }) {
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  return (
-    <mesh geometry={geometry} castShadow receiveShadow raycast={noRaycast}>
-      <meshLambertMaterial vertexColors />
-    </mesh>
-  );
-}
 
 function World({
   courses,
@@ -200,19 +197,14 @@ function World({
 }) {
   const portrait = useThree((s) => s.size.width < s.size.height);
   const themes = useMemo(() => assignThemes(courses.map((c) => c.id)), [courses]);
-  const phases = useMemo(() => courses.map((c) => islandPhase(c.id)), [courses]);
-  const { places, bridges, angles, turns } = useMemo(() => {
+  const { places, turns, shapes } = useMemo(() => {
     const places = archipelago(themes, portrait);
-    const links = islandLinks(places);
-    const angles: number[][] = places.map(() => []);
-    for (const { from, to } of links) {
-      const a = Math.atan2(places[to].z - places[from].z, places[to].x - places[from].x);
-      angles[from].push(a);
-      angles[to].push(a + Math.PI);
-    }
-    return { places, angles, turns: facings(places, themes), bridges: buildLinks(links.map(({ from, to }) => ({ a: places[from], b: places[to] }))) };
-  }, [themes, portrait]);
-  const extent = Math.max(0, ...places.map((p) => Math.hypot(p.x, p.z))) + COURSE_ISLAND_R + 2;
+    const turns = facings(places, themes);
+    // 碼頭要伸進海裡，讓最內縮的岸邊對著它
+    const shapes = courses.map((c, i) => courseShape(c.id, COURSE_ISLAND_R, themes[i] === "harbor" ? Math.PI / 2 - turns[i] : undefined));
+    return { places, turns, shapes };
+  }, [courses, themes, portrait]);
+  const extent = Math.max(0, ...places.map((p) => Math.hypot(p.x, p.z))) + REACH + 2;
   const light = SKY[time];
   return (
     <>
@@ -236,17 +228,16 @@ function World({
         shadow-camera-far={extent * 4}
       />
       <CameraRig places={places} still={still} />
-      <LabelTracker courses={courses} places={places} labels={labels} />
-      <Sea key={courses.length} places={places} phases={phases} extent={extent} time={time} still={still} />
-      {bridges && <Links geometry={bridges} />}
+      <LabelTracker courses={courses} places={places} shapes={shapes} labels={labels} />
+      <Sea key={courses.length} places={places} shapes={shapes} extent={extent} time={time} still={still} />
       {courses.map((c, i) => (
         <CourseIsland
           key={c.id}
           courseId={c.id}
           theme={themes[i]}
           place={places[i]}
+          shape={shapes[i]}
           turn={turns[i]}
-          linkAngles={angles[i]}
           active={active === c.id}
           still={still}
           onActive={onActive}

@@ -1,5 +1,6 @@
 /** 島嶼配置（SPEC 5.5）：建築位置固定，任務超過 15 個時島嶼變大。座標以島中央為原點。 */
 import { seeded } from "./random";
+import type { IslandShape } from "./shape";
 
 export type QuestKind = "upload" | "quiz";
 export type QuestLine = "main" | "side";
@@ -58,11 +59,17 @@ export function slotPosition(index: number): Point {
   return { x: Math.cos(a) * r, z: Math.sin(a) * r };
 }
 
+/** 島的基本半徑；實際的岸線由 shape.ts 決定，只會更往外 */
 export function islandRadius(questCount: number): number {
   return slotRadius(Math.max(questCount, BASE_CAPACITY) - 1) + EDGE;
 }
 
-export const walkRadius = (islandR: number) => islandR - SHORE;
+/** 岬角有這個比例留給樹林，角色走不進去 */
+const GROVE = 0.45;
+const groveDepth = (shape: IslandShape, a: number) => GROVE * (shape.at(a) - shape.radius);
+
+/** 角色在各個方向最遠能走到哪裡 */
+export const walkEdge = (shape: IslandShape) => (a: number) => shape.at(a) - SHORE - groveDepth(shape, a);
 
 const FOOTPRINT: Record<QuestKind, Record<QuestLine, number>> = {
   upload: { main: 0.7, side: 0.6 },
@@ -94,14 +101,13 @@ export const START = inFrontOfGuild(2.8);
 export type Decoration = Point & { type: "tree" | "rock" | "flower"; size: number; turn: number; tone: number };
 
 /** 裝飾：樹、石頭與花叢都圍在島緣，島中間留空 */
-export function decorations(questCount: number): Decoration[] {
-  const R = islandRadius(questCount);
+export function decorations(shape: IslandShape): Decoration[] {
   const rnd = seeded(20261222);
   const out: Decoration[] = [];
-  const shoreCount = Math.round(R * 3.2);
+  const shoreCount = Math.round(((shape.radius + shape.reach) / 2) * 3.2);
   for (let i = 0; i < shoreCount; i++) {
     const a = ((i + rnd() * 0.7) / shoreCount) * Math.PI * 2;
-    const r = R - 0.62 + rnd() * 0.24;
+    const r = shape.at(a) - 0.62 + rnd() * 0.24;
     const roll = rnd();
     out.push({
       type: roll < 0.68 ? "tree" : "rock",
@@ -117,10 +123,20 @@ export function decorations(questCount: number): Decoration[] {
   shore.forEach((a, i) => {
     const next = shore[(i + 1) % shore.length];
     const gap = (next - a + Math.PI * 2) % (Math.PI * 2);
-    if (gap * R < 1.1) return; // 太擠就不種
     const mid = a + gap / 2;
-    const r = R - 0.78 + rnd() * 0.16;
+    if (gap * shape.at(mid) < 1.1) return; // 太擠就不種
+    const r = shape.at(mid) - 0.78 + rnd() * 0.16;
     out.push({ type: "flower", x: Math.cos(mid) * r, z: Math.sin(mid) * r, size: 0.95 + rnd() * 0.35, turn: rnd() * Math.PI * 2, tone: rnd() });
   });
+  // 岬角比較深的地方再往內種成小樹林
+  const edge = walkEdge(shape);
+  const groveCount = Math.round(shape.reach * 4);
+  for (let i = 0; i < groveCount; i++) {
+    const a = ((i + rnd() * 0.6) / groveCount) * Math.PI * 2;
+    const depth = groveDepth(shape, a);
+    const [r, roll] = [edge(a) + 0.4 + rnd() * (depth - 0.8), rnd()];
+    if (depth < 0.8) continue;
+    out.push({ type: roll < 0.5 ? "tree" : roll < 0.85 ? "flower" : "rock", x: Math.cos(a) * r, z: Math.sin(a) * r, size: 0.8 + rnd() * 0.5, turn: rnd() * Math.PI * 2, tone: rnd() });
+  }
   return out;
 }

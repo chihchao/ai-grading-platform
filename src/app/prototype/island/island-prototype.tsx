@@ -118,6 +118,7 @@ function Prototype() {
   return (
     <main className="fixed inset-0 overflow-hidden">
       <IslandScene
+        courseId="prototype"
         quests={quests}
         email={`student${student}@example.com`}
         level={level}

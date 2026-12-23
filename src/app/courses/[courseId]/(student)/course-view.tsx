@@ -103,10 +103,11 @@ export function CourseView({
 
   const menu = menus.find((m) => m.id === menuId);
   return (
-    <div className="fixed inset-x-0 top-14 bottom-0 overflow-hidden">
+    <div className="fixed inset-0 overflow-hidden">
       <SceneBoundary onFail={() => setFailed(true)}>
         <IslandScene
           key={sceneKey}
+          courseId={courseId}
           quests={quests}
           email={email}
           level={level}
@@ -121,9 +122,9 @@ export function CourseView({
         />
       </SceneBoundary>
 
-      <div className="pointer-events-none absolute inset-3 z-20 flex flex-col items-start gap-2">
+      <div className="pointer-events-none absolute inset-3 top-18 z-20 flex flex-col items-start gap-3">
         <div className="card pointer-events-auto w-52 px-4 py-2.5 sm:w-64">{status}</div>
-        <nav aria-label="島嶼選單" className={`pointer-events-auto flex flex-wrap gap-2 ${panelOpen ? "max-sm:hidden" : ""}`}>
+        <nav aria-label="島嶼選單" className={`pointer-events-auto flex flex-wrap gap-x-2 gap-y-2.5 ${panelOpen ? "max-sm:hidden" : ""}`}>
           <button type="button" aria-expanded={guildOpen} className={`btn-ghost px-3 py-1.5 ${guildOpen ? "border-accent" : ""}`} onClick={() => openPlace(GUILD.id)}>
             <span aria-hidden>🏰</span>
             公會
@@ -154,7 +155,7 @@ export function CourseView({
           <section
             aria-label={menu.label}
             data-panel
-            className="pointer-events-auto min-h-0 w-full max-w-sm overflow-y-auto overscroll-contain rounded-3xl border border-line bg-bg p-4 shadow-2xl"
+            className="board pointer-events-auto mb-3 min-h-0 w-full max-w-sm overflow-y-auto overscroll-contain p-3 pb-5"
             onClick={(e) => {
               if (e.target instanceof HTMLElement && e.target.closest("a")) setMenuId(null);
             }}

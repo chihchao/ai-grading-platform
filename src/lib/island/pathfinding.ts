@@ -1,12 +1,18 @@
 /** 島上的碰撞與尋路（格子 A*，移植自原專案 Scene3D.html） */
 import { AVATAR_R, type Obstacle, type Point } from "./layout";
 
-export type Terrain = { walkR: number; obstacles: Obstacle[] };
+export type Terrain = {
+  /** 各方向最遠能走到哪裡 */
+  edge: (a: number) => number;
+  /** 不小於 edge 的最大值 */
+  reach: number;
+  obstacles: Obstacle[];
+};
 
 const GRID = 0.25;
 
-function blockedAt({ walkR, obstacles }: Terrain, x: number, z: number, margin: number): boolean {
-  if (x * x + z * z > walkR * walkR) return true;
+function blockedAt({ edge, obstacles }: Terrain, x: number, z: number, margin: number): boolean {
+  if (Math.hypot(x, z) > edge(Math.atan2(z, x))) return true;
   return obstacles.some((o) => {
     const min = o.r + AVATAR_R + margin;
     return (x - o.x) ** 2 + (z - o.z) ** 2 < min * min;
@@ -38,15 +44,16 @@ export function resolveCollisions(t: Terrain, p: Point): Point {
     }
   }
   const r = Math.hypot(x, z);
-  return r > t.walkR ? { x: (x * t.walkR) / r, z: (z * t.walkR) / r } : { x, z };
+  const max = t.edge(Math.atan2(z, x));
+  return r > max ? { x: (x * max) / r, z: (z * max) / r } : { x, z };
 }
 
 /** 回傳依序要走的路徑點；找不到路時回傳直線 */
 export function findPath(t: Terrain, from: Point, to: Point): Point[] {
   if (lineFree(t, from, to)) return [to];
-  const N = Math.ceil((t.walkR * 2) / GRID);
-  const toCell = (v: number) => Math.max(0, Math.min(N - 1, Math.floor((v + t.walkR) / GRID)));
-  const center = (c: number) => c * GRID - t.walkR + GRID / 2;
+  const N = Math.ceil((t.reach * 2) / GRID);
+  const toCell = (v: number) => Math.max(0, Math.min(N - 1, Math.floor((v + t.reach) / GRID)));
+  const center = (c: number) => c * GRID - t.reach + GRID / 2;
   const cellPoint = (k: number): Point => ({ x: center(Math.floor(k / N)), z: center(k % N) });
   const blocked = Array.from({ length: N * N }, (_, k) => {
     const p = cellPoint(k);
@@ -115,6 +122,8 @@ export function findPath(t: Terrain, from: Point, to: Point): Point[] {
   for (let k = goal; k !== -1 && k !== start; k = prev[k]) cells.push(cellPoint(k));
   cells.reverse();
   if (goal === wanted && cells.length) cells[cells.length - 1] = to;
+  // 目的地的格子中心被擋住，但目的地本身站得下：走到旁邊後再補最後一步
+  else if (cells.length && lineFree(t, cells[cells.length - 1], to)) cells.push(to);
 
   // 拉直：能直線到達的點就跳過中間點
   const out: Point[] = [];

@@ -198,7 +198,7 @@ export function GradingProvider({ children, api = liveApi }: { children: ReactNo
           <Tracker key={i.id} item={i} active={state.open === i.id} api={api} onRow={onRow} />
         ))}
       {infusion && (
-        <p role="status" className="card pointer-events-none fixed inset-x-0 bottom-6 z-40 mx-auto w-fit px-4 py-2 text-sm shadow-2xl">
+        <p role="status" className="card pointer-events-none fixed inset-x-0 bottom-6 z-40 mx-auto w-fit px-4 py-2 text-sm">
           ✨ 作品正在注入水晶…<span className="text-ink-soft">（點一下略過）</span>
         </p>
       )}
@@ -222,7 +222,7 @@ export function GradingProvider({ children, api = liveApi }: { children: ReactNo
       {notices.length > 0 && (
         <div role="status" className="fixed inset-x-3 bottom-4 z-40 mx-auto flex max-w-md flex-col gap-2">
           {notices.map((i) => (
-            <div key={i.id} className="card flex items-center gap-3 px-4 py-3 text-sm shadow-2xl">
+            <div key={i.id} className="card flex items-center gap-3 px-4 py-3 text-sm">
               <span className="min-w-0 flex-1 truncate">
                 {i.row?.status === "GRADED" ? "✨" : "💥"} 「{i.title}」{i.row?.status === "GRADED" ? "評分完成" : "評分失敗"}
               </span>
