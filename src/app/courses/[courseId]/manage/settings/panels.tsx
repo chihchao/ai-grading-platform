@@ -46,7 +46,7 @@ export function SettingsForm({
   initial,
 }: {
   courseId: string;
-  initial: { name: string; term: string; mentorPersona: string; leaderboardEnabled: boolean };
+  initial: { name: string; term: string; mentorPersona: string; leaderboardEnabled: boolean; guildTalkEnabled: boolean };
 }) {
   const [v, setV] = useState(initial);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -85,6 +85,18 @@ export function SettingsForm({
           onChange={(e) => setV({ ...v, leaderboardEnabled: e.target.checked })}
         />
         顯示排行榜
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-[var(--accent)]"
+          checked={v.guildTalkEnabled}
+          onChange={(e) => setV({ ...v, guildTalkEnabled: e.target.checked })}
+        />
+        <span>
+          開放公會交流
+          <span className="block text-xs text-ink-soft">關閉後學生看不到也不能發表文章，既有文章會保留。</span>
+        </span>
       </label>
       <div className="flex items-center gap-3">
         <button className="btn-primary" disabled={pending}>{pending ? "儲存中…" : "儲存設定"}</button>

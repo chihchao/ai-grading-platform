@@ -263,6 +263,115 @@ update public.announcements set assignment_id = :'tmp_asg' where id = :'ann_id';
 delete from public.assignments where id = :'tmp_asg';
 select pg_temp.check((select assignment_id is null and course_id = :'course_id' from public.announcements where id = :'ann_id'), '任務刪除後公告保留，只拿掉連結');
 
+-- ---------- 公會交流 ----------
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select public.guild_create_post(:'course_id', ' 水怎麼量？ ', '卡在第二步', :'asg_id') as post_id \gset
+select pg_temp.check((select title = '水怎麼量？' and is_mine and nickname = '小明' and not by_teacher from public.guild_talk_posts(:'course_id', :'post_id')), '學生可以發文');
+select pg_temp.check((select real_name is null and email is null from public.guild_talk_posts(:'course_id', :'post_id')), '學生拿不到真實身分');
+select pg_temp.check_fails($$select * from public.guild_posts$$, '不能直接讀文章資料表（含作者編號）');
+select pg_temp.check_fails($$select * from public.guild_replies$$, '不能直接讀回覆資料表');
+select pg_temp.check_fails(format($$select public.guild_lock_post(%L)$$, :'post_id'), '不能呼叫內部函式');
+select pg_temp.check_fails(format($$select public.guild_create_post(%L, 'x', '', %L)$$, :'course2', :'asg_id'), '文章不能連到其他課程的任務');
+select pg_temp.check_fails(format($$select public.guild_create_post(%L, '  ', '', null)$$, :'course_id'), '標題不能空白');
+select pg_temp.check_fails(format($$select public.guild_moderate_post(%L, true)$$, :'post_id'), '學生不能置頂');
+
+select pg_temp.act_as(:B2, 'student2@gmail.com');
+select pg_temp.check((select has_new and unread_replies = 0 from public.guild_talk_summary(:'course_id')), '同學的新文章會提示');
+select public.guild_mark_talk_read(:'course_id', now() + interval '1 day');
+select pg_temp.check((select not has_new from public.guild_talk_summary(:'course_id')), '看過列表後不再提示新文章');
+select pg_temp.check((select not is_mine and nickname = '小明' and real_name is null and email is null from public.guild_talk_posts(:'course_id', :'post_id')), '同學只看得到暱稱');
+select pg_temp.check_fails(format($$select public.guild_update_post(%L, 'hack', '', null)$$, :'post_id'), '不能編輯別人的文章');
+select pg_temp.check_fails(format($$select public.guild_delete_post(%L)$$, :'post_id'), '不能刪除別人的文章');
+select pg_temp.check_fails(format($$select public.guild_set_solved(%L, true)$$, :'post_id'), '不能替別人標記已解決');
+select public.guild_create_reply(:'post_id', '用量筒');
+select id as reply_id from public.guild_talk_replies(:'course_id', :'post_id') \gset
+select pg_temp.check((select count(*) from public.guild_talk_posts(:'course2', null, null, 50)) = 0, '不是成員讀不到文章');
+select pg_temp.check_fails(format($$select public.guild_create_post(%L, 'x', '', null)$$, :'course2'), '不是成員不能發文');
+select pg_temp.check((select count(*) from public.guild_talk_replies(:'course2', :'post_id')) = 0, '不能借其他課程編號讀回覆');
+
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select unread_replies = 1 from public.guild_talk_summary(:'course_id')), '有人回覆我的文章時會計數');
+select pg_temp.check((select is_new and nickname = 'stu***' and real_name is null and email is null from public.guild_talk_replies(:'course_id', :'post_id')), '回覆者也只顯示暱稱');
+select pg_temp.check_fails(format($$select public.guild_update_reply(%L, 'hack')$$, :'reply_id'), '不能編輯別人的回覆');
+select pg_temp.check_fails(format($$select public.guild_delete_reply(%L)$$, :'reply_id'), '不能刪除別人的回覆');
+select pg_temp.check_fails(format($$select public.guild_hide_reply(%L, true)$$, :'reply_id'), '學生不能隱藏回覆');
+select public.guild_mark_replies_read(:'post_id', now());
+select pg_temp.check((select unread_replies = 0 from public.guild_talk_summary(:'course_id')), '看過回覆後歸零');
+select public.guild_create_reply(:'post_id', '謝謝');
+select pg_temp.check((select unread_replies = 0 from public.guild_talk_summary(:'course_id')), '自己的回覆不算未讀');
+select public.guild_set_solved(:'post_id', true);
+select pg_temp.check((select solved and reply_count = 2 from public.guild_talk_posts(:'course_id', :'post_id')), '發文者可以標記已解決');
+select pg_temp.check(public.guild_talk_count(:'course_id', :'asg_id') = 1, '任務的討論數');
+
+-- 教師管理
+select pg_temp.act_as(:A2, 'teacher2@school.edu');
+select pg_temp.check((select email = 'student1@gmail.com' from public.guild_talk_posts(:'course_id', :'post_id')), '教師看得到發文者的真實身分');
+select pg_temp.check((select bool_and(email is not null) from public.guild_talk_replies(:'course_id', :'post_id')), '教師看得到回覆者的真實身分');
+select public.guild_hide_reply(:'reply_id', true);
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select count(*) from public.guild_talk_replies(:'course_id', :'post_id')) = 1, '被隱藏的回覆同學看不到');
+select pg_temp.act_as(:B2, 'student2@gmail.com');
+select pg_temp.check((select count(*) from public.guild_talk_replies(:'course_id', :'post_id') where hidden and is_mine) = 1, '回覆者知道自己的回覆被隱藏');
+select pg_temp.act_as(:A2, 'teacher2@school.edu');
+select public.guild_hide_reply(:'reply_id', false);
+select public.guild_moderate_post(:'post_id', p_locked => true);
+select pg_temp.check_fails(format($$select public.guild_create_reply(%L, 'x')$$, :'post_id'), '鎖定後不能回覆');
+select public.guild_moderate_post(:'post_id', p_hidden => true);
+select pg_temp.check((select locked and hidden and not pinned from public.guild_talk_posts(:'course_id', :'post_id')), '管理項目互不影響');
+select pg_temp.act_as(:B2, 'student2@gmail.com');
+select pg_temp.check((select count(*) from public.guild_talk_posts(:'course_id', null, null, 50)) = 0, '被隱藏的文章同學看不到');
+select pg_temp.check((select count(*) from public.guild_talk_replies(:'course_id', :'post_id')) = 0, '被隱藏的文章底下的回覆也看不到');
+select pg_temp.check_fails(format($$select public.guild_delete_reply(%L)$$, :'reply_id'), '看不到的文章不能操作');
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select hidden from public.guild_talk_posts(:'course_id', :'post_id')), '發文者知道自己的文章被隱藏');
+select pg_temp.check_fails(format($$select public.guild_update_post(%L, 'x', '', null)$$, :'post_id'), '被鎖定或隱藏後不能編輯');
+select pg_temp.act_as(:A2, 'teacher2@school.edu');
+select public.guild_moderate_post(:'post_id', p_locked => false, p_hidden => false);
+
+-- 關閉個別任務的討論、關閉整門課的交流
+update public.assignments set discussion_enabled = false where id = :'asg_id';
+select pg_temp.check((select count(*) from public.guild_talk_posts(:'course_id', :'post_id')) = 1, '關閉任務討論後教師仍看得到');
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select count(*) from public.guild_talk_posts(:'course_id', :'post_id')) = 0, '關閉任務討論後學生看不到該任務的文章');
+select pg_temp.check_fails(format($$select public.guild_create_post(%L, 'x', '', %L)$$, :'course_id', :'asg_id'), '關閉任務討論後不能發文');
+select pg_temp.check(public.guild_talk_count(:'course_id', :'asg_id') = 0, '關閉任務討論後不顯示討論數');
+update public.courses set guild_talk_enabled = false;
+select pg_temp.act_as(:A2, 'teacher2@school.edu');
+select pg_temp.check((select guild_talk_enabled from public.courses where id = :'course_id'), '學生不能關閉交流');
+update public.assignments set discussion_enabled = true where id = :'asg_id';
+update public.courses set guild_talk_enabled = false where id = :'course_id';
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select count(*) from public.guild_talk_posts(:'course_id', null, null, 50)) = 0, '關閉交流後學生看不到文章');
+select pg_temp.check_fails(format($$select public.guild_create_post(%L, 'x', '', null)$$, :'course_id'), '關閉交流後不能發文');
+select pg_temp.check_fails(format($$select public.guild_create_reply(%L, 'x')$$, :'post_id'), '關閉交流後不能回覆');
+select pg_temp.act_as(:A2, 'teacher2@school.edu');
+update public.courses set guild_talk_enabled = true where id = :'course_id';
+
+-- 移出的學生：不能讀寫，舊文章保留
+select public.set_student_removed(:'course_id', :B1, true);
+select pg_temp.check((select nickname = '小明' from public.guild_talk_posts(:'course_id', :'post_id')), '移出後舊文章保留');
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select count(*) from public.guild_talk_posts(:'course_id', null, null, 50)) = 0, '移出後讀不到文章');
+select pg_temp.check_fails(format($$select public.guild_create_reply(%L, 'x')$$, :'post_id'), '移出後不能回覆');
+select pg_temp.act_as(:A2, 'teacher2@school.edu');
+select public.set_student_removed(:'course_id', :B1, false);
+
+-- 刪除
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select public.guild_delete_post(:'post_id');
+select pg_temp.check((select deleted and title = '此文章已刪除' and body = '' and nickname is null and reply_count = 2 from public.guild_talk_posts(:'course_id', :'post_id')), '有回覆的文章刪除後只留下回覆');
+select pg_temp.check_fails(format($$select public.guild_create_reply(%L, 'x')$$, :'post_id'), '已刪除的文章不能再回覆');
+select public.guild_delete_reply((select id from public.guild_talk_replies(:'course_id', :'post_id') where is_mine));
+select pg_temp.act_as(:B2, 'student2@gmail.com');
+select public.guild_delete_reply(:'reply_id');
+select pg_temp.as_service();
+select pg_temp.check((select count(*) from public.guild_posts) = 0, '最後一則回覆刪除後，已刪除的文章一起移除');
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select public.guild_create_post(:'course_id', '沒人回', '', null) as post2 \gset
+select public.guild_delete_post(:'post2');
+select pg_temp.check((select count(*) from public.guild_talk_posts(:'course_id', null, null, 50)) = 0, '沒有回覆的文章直接刪除');
+select pg_temp.as_service();
+
 -- ---------- 未登入 ----------
 grant execute on all functions in schema pg_temp to anon;
 do $$ begin execute 'grant usage on schema ' || pg_my_temp_schema()::regnamespace || ' to anon'; end $$;
@@ -272,6 +381,8 @@ select pg_temp.check_fails($$select public.join_course('ZZZZZZ')$$, '未登入�
 select pg_temp.check_fails($$select * from public.platform_settings$$, '未登入者讀不到平台設定');
 select pg_temp.check_fails($$select * from public.announcements$$, '未登入者讀不到公告');
 select pg_temp.check_fails($$select public.mark_announcements_read(gen_random_uuid(), now())$$, '未登入者不能標記已讀');
+select pg_temp.check_fails($$select * from public.guild_talk_posts(gen_random_uuid())$$, '未登入者讀不到交流文章');
+select pg_temp.check_fails($$select public.guild_create_post(gen_random_uuid(), 'x', '', null)$$, '未登入者不能發文');
 reset role;
 
 \echo 'ALL RLS TESTS PASSED'

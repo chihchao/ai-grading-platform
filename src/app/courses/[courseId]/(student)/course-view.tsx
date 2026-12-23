@@ -55,7 +55,7 @@ export function CourseView({
   const sceneKey = useSceneKey();
 
   const base = `/courses/${courseId}`;
-  const guildOpen = pathname === `${base}/guild`;
+  const guildOpen = pathname === `${base}/guild` || pathname.startsWith(`${base}/guild/`);
   const panelOpen = guildOpen || pathname.startsWith(`${base}/quests/`);
   const inPanel = useRef(false);
   useEffect(() => {

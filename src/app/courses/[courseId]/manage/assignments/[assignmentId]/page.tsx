@@ -36,6 +36,7 @@ async function Editor({ params }: { params: Promise<{ courseId: string; assignme
                 difficulty: a.difficulty,
                 questType: a.quest_type,
                 isActive: a.is_active,
+                discussionEnabled: a.discussion_enabled,
               }
             : null
         }

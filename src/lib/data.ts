@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TrackedSubmission } from "@/lib/grading/tracker";
 import { sortAnnouncements, unreadIds, type Announcement } from "@/lib/announcements";
+import { TALK_PAGE_SIZE, type TalkPost, type TalkReply } from "@/lib/guild-talk";
 import { selectAll } from "@/lib/supabase/select-all";
 import {
   computeLeaderboard,
@@ -28,6 +29,7 @@ export type AssignmentRow = {
   difficulty: number;
   quest_type: "main" | "side";
   is_active: boolean;
+  discussion_enabled: boolean;
   created_at: string;
 };
 
@@ -105,7 +107,7 @@ export const getAssignments = cache(async (courseId: string): Promise<Assignment
   const supabase = await createClient();
   const { data } = await supabase
     .from("assignments")
-    .select("id, course_id, type, title, description, rubric, max_score, competencies, xp_reward, difficulty, quest_type, is_active, created_at")
+    .select("id, course_id, type, title, description, rubric, max_score, competencies, xp_reward, difficulty, quest_type, is_active, discussion_enabled, created_at")
     .eq("course_id", courseId)
     .order("quest_type")
     .order("created_at");
@@ -126,6 +128,47 @@ export const getAnnouncements = cache(async (courseId: string, userId: string): 
   const items = sortAnnouncements((data ?? []) as Announcement[]);
   return { items, unread: unreadIds(items, member?.announcements_read_at ?? null, userId) };
 });
+
+/** 交流分頁的提示（SPEC 5.6）：回覆我的未讀數量，以及有沒有其他新文章 */
+export const getTalkSummary = cache(async (courseId: string): Promise<{ unreadReplies: number; hasNew: boolean }> => {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("guild_talk_summary", { p_course_id: courseId }).maybeSingle<{ unread_replies: number; has_new: boolean }>();
+  return { unreadReplies: data?.unread_replies ?? 0, hasNew: data?.has_new ?? false };
+});
+
+/** 一頁文章；多讀一筆用來判斷有沒有下一頁 */
+export async function getTalkPosts(courseId: string, assignmentId: string | null, page: number): Promise<{ posts: TalkPost[]; hasNext: boolean }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("guild_talk_posts", {
+    p_course_id: courseId,
+    p_assignment_id: assignmentId,
+    p_limit: TALK_PAGE_SIZE + 1,
+    p_offset: (page - 1) * TALK_PAGE_SIZE,
+  });
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as TalkPost[];
+  return { posts: rows.slice(0, TALK_PAGE_SIZE), hasNext: rows.length > TALK_PAGE_SIZE };
+}
+
+/** 一篇文章與全部回覆；看不到或不存在時回傳 null */
+export async function getTalkThread(courseId: string, postId: string): Promise<{ post: TalkPost; replies: TalkReply[] } | null> {
+  const supabase = await createClient();
+  const [{ data: post, error }, replies] = await Promise.all([
+    supabase.rpc("guild_talk_posts", { p_course_id: courseId, p_post_id: postId }).maybeSingle<TalkPost>(),
+    selectAll<TalkReply>((from, to) =>
+      supabase.rpc("guild_talk_replies", { p_course_id: courseId, p_post_id: postId }).order("created_at").order("id").range(from, to),
+    ),
+  ]);
+  if (error) throw new Error(error.message);
+  return post && { post, replies };
+}
+
+/** 任務面板顯示的討論數 */
+export async function getTalkCount(courseId: string, assignmentId: string): Promise<number> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("guild_talk_count", { p_course_id: courseId, p_assignment_id: assignmentId });
+  return typeof data === "number" ? data : 0;
+}
 
 export const getMySubmissions = cache(async (courseId: string, userId: string): Promise<SubmissionRow[]> => {
   const supabase = await createClient();
