@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { LoginButton } from "@/components/login-button";
@@ -47,6 +48,9 @@ export default function Home({ searchParams }: PageProps<"/">) {
           </li>
         ))}
       </ul>
+      <Link href="/privacy" className="text-sm text-ink-soft underline hover:text-ink">
+        隱私權政策
+      </Link>
     </main>
   );
 }
