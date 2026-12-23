@@ -103,10 +103,11 @@ export function CourseView({
 
   const menu = menus.find((m) => m.id === menuId);
   return (
-    <div className="fixed inset-x-0 top-14 bottom-0 overflow-hidden">
+    <div className="fixed inset-0 overflow-hidden">
       <SceneBoundary onFail={() => setFailed(true)}>
         <IslandScene
           key={sceneKey}
+          courseId={courseId}
           quests={quests}
           email={email}
           level={level}
@@ -121,40 +122,43 @@ export function CourseView({
         />
       </SceneBoundary>
 
-      <div className="pointer-events-none absolute inset-3 z-20 flex flex-col items-start gap-2">
-        <div className="card pointer-events-auto w-52 px-4 py-2.5 sm:w-64">{status}</div>
-        <nav aria-label="島嶼選單" className={`pointer-events-auto flex flex-wrap gap-2 ${panelOpen ? "max-sm:hidden" : ""}`}>
-          <button type="button" aria-expanded={guildOpen} className={`btn-ghost px-3 py-1.5 ${guildOpen ? "border-accent" : ""}`} onClick={() => openPlace(GUILD.id)}>
-            <span aria-hidden>🏰</span>
-            公會
-            {unread > 0 && (
-              <span className="chip bg-bad px-1.5 text-white" aria-label={`${unread} 則新公告`}>
-                {unread}
-              </span>
-            )}
-          </button>
-          {menus.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              aria-expanded={menuId === m.id}
-              className={`btn-ghost px-3 py-1.5 ${menuId === m.id ? "border-accent" : ""}`}
-              onClick={() => setMenuId(menuId === m.id ? null : m.id)}
-            >
-              <span aria-hidden>{m.icon}</span>
-              {m.label}
+      <div className="pointer-events-none absolute inset-3 top-18 z-20 flex flex-col items-start gap-3">
+        {/* 選單排在資訊卡右側；面板打開時讓出右邊的位置，放不下就先收起 */}
+        <div className={`flex w-full items-start gap-2 sm:gap-3 ${panelOpen ? "lg:pr-[31rem]" : ""}`}>
+          <div className="card pointer-events-auto w-52 shrink-0 px-4 py-2.5 sm:w-64">{status}</div>
+          <nav aria-label="島嶼選單" className={`flex min-w-0 flex-1 flex-wrap gap-x-1.5 gap-y-2.5 *:pointer-events-auto sm:gap-x-2 ${panelOpen ? "max-lg:hidden" : ""}`}>
+            <button type="button" aria-expanded={guildOpen} className={`btn-ghost px-3 py-1.5 max-sm:px-2 max-sm:py-1 max-sm:text-xs ${guildOpen ? "border-accent" : ""}`} onClick={() => openPlace(GUILD.id)}>
+              <span aria-hidden>🏰</span>
+              公會
+              {unread > 0 && (
+                <span className="chip bg-bad px-1.5 text-white" aria-label={`${unread} 則新公告`}>
+                  {unread}
+                </span>
+              )}
             </button>
-          ))}
-          <button type="button" className="btn-ghost px-3 py-1.5" onClick={() => switchView("2d")}>
-            2D 畫面
-          </button>
-          {manageLink}
-        </nav>
+            {menus.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                aria-expanded={menuId === m.id}
+                className={`btn-ghost px-3 py-1.5 max-sm:px-2 max-sm:py-1 max-sm:text-xs ${menuId === m.id ? "border-accent" : ""}`}
+                onClick={() => setMenuId(menuId === m.id ? null : m.id)}
+              >
+                <span aria-hidden>{m.icon}</span>
+                {m.label}
+              </button>
+            ))}
+            <button type="button" className="btn-ghost px-3 py-1.5 max-sm:px-2 max-sm:py-1 max-sm:text-xs" onClick={() => switchView("2d")}>
+              2D 畫面
+            </button>
+            {manageLink}
+          </nav>
+        </div>
         {menu && (
           <section
             aria-label={menu.label}
             data-panel
-            className="pointer-events-auto min-h-0 w-full max-w-sm overflow-y-auto overscroll-contain rounded-3xl border border-line bg-bg p-4 shadow-2xl"
+            className="board pointer-events-auto mb-3 min-h-0 w-full max-w-sm overflow-y-auto overscroll-contain p-3 pb-5"
             onClick={(e) => {
               if (e.target instanceof HTMLElement && e.target.closest("a")) setMenuId(null);
             }}

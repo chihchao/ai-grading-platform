@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { avatarLook } from "./avatar-look";
-import { COURSE_ISLAND_R, archipelago, assignThemes, islandLinks } from "./course-island";
+import { COURSE_ISLAND_R, archipelago, assignThemes } from "./course-island";
 import {
   AVATAR_R,
   GUILD,
@@ -9,10 +9,11 @@ import {
   islandRadius,
   questSpots,
   slotPosition,
-  walkRadius,
+  walkEdge,
   type IslandQuest,
 } from "./layout";
 import { findPath, resolveCollisions, type Terrain } from "./pathfinding";
+import { angleOf, courseShape, shapeReach } from "./shape";
 import { IslandWorld } from "./world";
 
 const quests = (n: number): IslandQuest[] =>
@@ -26,8 +27,11 @@ const quests = (n: number): IslandQuest[] =>
     mastery: 0,
   }));
 const places = (n: number) => [GUILD, ...questSpots(quests(n))];
-const terrain = (n: number): Terrain => ({
-  walkR: walkRadius(islandRadius(n)),
+const COURSES = ["course-a", "course-b", "course-c", "course-d"];
+const shape = (n: number, course = COURSES[0]) => courseShape(course, islandRadius(n));
+const terrain = (n: number, course?: string): Terrain => ({
+  edge: walkEdge(shape(n, course)),
+  reach: shape(n, course).reach,
   obstacles: places(n).map((s) => ({ x: s.x, z: s.z, r: s.radius })),
 });
 
@@ -56,21 +60,44 @@ describe("島嶼配置", () => {
   });
 });
 
+describe("島的形狀", () => {
+  it("同一門課形狀固定，大小不同時只是等比放大，不同課不一樣", () => {
+    const small = courseShape("course-a", 3);
+    const large = courseShape("course-a", 9);
+    expect(courseShape("course-a", 3).samples).toEqual(small.samples);
+    for (const a of [-3, 0, 1, 2.5]) expect(large.at(a)).toBeCloseTo(small.at(a) * 3, 4);
+    expect(courseShape("course-b", 3).samples).not.toEqual(small.samples);
+  });
+
+  it("明顯不是圓形，但不會縮進放建築的範圍", () => {
+    for (let i = 0; i < 40; i++) {
+      const s = courseShape(`course-${i}`, 5);
+      expect(Math.min(...s.samples)).toBeCloseTo(5, 4);
+      expect(Math.max(...s.samples)).toBeCloseTo(s.reach, 4);
+      expect(s.reach).toBeGreaterThan(5 * 1.2);
+    }
+  });
+
+  it("可以指定最內縮的岸邊朝哪個方向", () => {
+    for (const cove of [-2, 0, 1.2, 4]) expect(courseShape("course-c", 5, cove).at(cove)).toBeLessThan(5.02);
+  });
+});
+
 describe("裝飾", () => {
   it.each([0, 15, 30])("%i 個任務時，花木都圍在島緣，中間留空", (n) => {
-    const R = islandRadius(n);
-    const items = decorations(n);
+    const island = shape(n);
+    const items = decorations(island);
     expect(items.filter((d) => d.type === "flower").length).toBeGreaterThan(8);
     for (const d of items) {
-      expect(Math.hypot(d.x, d.z)).toBeGreaterThan(R - 1);
-      expect(Math.hypot(d.x, d.z)).toBeLessThan(R);
+      expect(Math.hypot(d.x, d.z)).toBeGreaterThan(walkEdge(island)(angleOf(d)));
+      expect(Math.hypot(d.x, d.z)).toBeLessThan(island.at(angleOf(d)));
     }
   });
 });
 
 describe("尋路", () => {
-  it.each([5, 15, 40])("%i 個任務時，從公會門前都走得到每個踏板且不穿過建築", (n) => {
-    const t = terrain(n);
+  it.each([5, 15, 40].flatMap((n) => COURSES.map((c) => [n, c] as const)))("%i 個任務（%s）時，從公會門前都走得到每個踏板且不穿過建築", (n, course) => {
+    const t = terrain(n, course);
     for (const s of places(n)) {
       const path = findPath(t, START, s.pad);
       expect(path.at(-1)).toEqual(s.pad);
@@ -91,14 +118,14 @@ describe("尋路", () => {
     const { x, z } = slotPosition(0);
     const out = resolveCollisions(t, { x: x + 0.1, z });
     expect(Math.hypot(out.x - x, out.z - z)).toBeGreaterThanOrEqual(t.obstacles[1].r + AVATAR_R - 1e-6);
-    expect(Math.hypot(...Object.values(resolveCollisions(t, { x: 99, z: 0 })))).toBeCloseTo(t.walkR);
+    expect(Math.hypot(...Object.values(resolveCollisions(t, { x: 99, z: 0 })))).toBeCloseTo(t.edge(0));
   });
 });
 
 describe("角色移動", () => {
   const setup = () => {
     const world = new IslandWorld();
-    world.setIsland(places(15), islandRadius(15));
+    world.setIsland(places(15), shape(15));
     const onEnter = vi.fn();
     world.setHandlers(onEnter, () => {});
     const run = (seconds: number) => {
@@ -187,7 +214,7 @@ describe("注入作品", () => {
   it("舉起作品面向水晶、只有該任務的水晶變亮，結束後都恢復", () => {
     const world = new IslandWorld();
     const spots = questSpots(quests(4));
-    world.setIsland(spots, islandRadius(4));
+    world.setIsland(spots, shape(4));
     const run = (seconds: number) => {
       for (let i = 0; i < seconds * 60; i++) world.update(1 / 60);
     };
@@ -214,24 +241,17 @@ describe("首頁群島", () => {
     for (let n = 1; n < 15; n++) expect(assignThemes(ids(n + 1)).slice(1)).toEqual(assignThemes(ids(n)));
   });
 
-  it.each([1, 2, 5, 6, 12, 24])("%i 座島不相撞，且全部連在一起", (n) => {
+  it.each([1, 2, 5, 6, 12, 24])("%i 座島不相撞，之間留有海面", (n) => {
     for (const portrait of [true, false]) {
       const places = archipelago(assignThemes(ids(n)), portrait);
       expect(places).toHaveLength(n);
       places.forEach((a, i) =>
-        places.slice(i + 1).forEach((b) => expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(COURSE_ISLAND_R * 2 + 1)),
+        places.slice(i + 1).forEach((b) => expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(shapeReach(COURSE_ISLAND_R) * 2 + 0.5)),
       );
-      const reached = new Set([0]);
-      for (const { from, to } of islandLinks(places)) {
-        expect(reached.has(from)).toBe(true);
-        reached.add(to);
-      }
-      expect(reached.size).toBe(n);
     }
   });
 
   it("沒有課程時不出錯", () => {
     expect(archipelago(assignThemes([]), false)).toEqual([]);
-    expect(islandLinks([])).toEqual([]);
   });
 });

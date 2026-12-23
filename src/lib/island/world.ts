@@ -2,8 +2,9 @@
  * 島上會逐格變動的狀態：角色移動、鏡頭、輸入。
  * 不放進 React 狀態；3D 元件在 useFrame 裡呼叫 update() 後讀取數值。
  */
-import { GUILD, START, walkRadius, type Place, type Point } from "./layout";
+import { GUILD, START, walkEdge, type Place, type Point } from "./layout";
 import { findPath, resolveCollisions, type Terrain } from "./pathfinding";
+import { angleOf, type IslandShape } from "./shape";
 
 const WALK_SPEED = 3.4;
 const PAD_TRIGGER = 0.6;
@@ -41,29 +42,28 @@ export class IslandWorld {
   private stuck = 0;
   private idle = 0;
   private places: Place[] = [];
-  private terrain: Terrain = { walkR: 6, obstacles: [] };
+  private terrain: Terrain = { edge: () => 6, reach: 6, obstacles: [] };
 
   setHandlers(onEnter: (questId: string) => void, onLeave: (questId: string) => void) {
     this.onEnter = onEnter;
     this.onLeave = onLeave;
   }
 
-  setIsland(places: Place[], islandR: number) {
+  setIsland(places: Place[], shape: IslandShape) {
     this.places = places;
-    this.terrain = { walkR: walkRadius(islandR), obstacles: places.map((s) => ({ x: s.x, z: s.z, r: s.radius })) };
+    this.terrain = { edge: walkEdge(shape), reach: shape.reach, obstacles: places.map((s) => ({ x: s.x, z: s.z, r: s.radius })) };
     Object.assign(this.player, resolveCollisions(this.terrain, this.player));
     if (this.target && !places.some((s) => s.id === this.target)) this.stop();
   }
 
   /** 依畫面比例決定鏡頭距離；直式螢幕拉遠一些，最遠可看見整座島 */
-  setViewport(aspect: number, fovDeg: number, islandR: number) {
+  setViewport(aspect: number, fovDeg: number, shape: IslandShape) {
     const halfWidth = Math.tan((fovDeg * Math.PI) / 360) * Math.min(1, aspect);
-    const fit = (islandR + 1) / halfWidth;
-    const base = clamp(fit * 0.6, 11, 19);
+    const base = clamp(((shape.radius + 1) / halfWidth) * 0.6, 11, 19);
     this.goal.radius *= this.baseZoom ? base / this.baseZoom : base / this.goal.radius;
     if (!this.baseZoom) this.camera.radius = base;
     this.baseZoom = base;
-    this.maxZoom = fit + 3;
+    this.maxZoom = (shape.reach + 1) / halfWidth + 3;
   }
 
   setKey(dir: Direction, down: boolean) {
@@ -96,7 +96,8 @@ export class IslandWorld {
 
   walkTo(p: Point) {
     const r = Math.hypot(p.x, p.z);
-    const k = r > this.terrain.walkR ? this.terrain.walkR / r : 1;
+    const max = this.terrain.edge(angleOf(p)) - 0.02;
+    const k = r > max ? max / r : 1;
     this.route({ x: p.x * k, z: p.z * k });
     this.target = null;
   }

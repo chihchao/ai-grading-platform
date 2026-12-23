@@ -36,7 +36,7 @@ export function ResultDialog({
         e.preventDefault();
         onClose();
       }}
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-3xl border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/50"
+      className="board m-auto w-[min(32rem,calc(100vw-2rem))] p-0 text-ink backdrop:bg-black/50"
       aria-labelledby="grading-title"
     >
       {done && isWorthCelebrating(diff) && <ConfettiRain />}
@@ -44,7 +44,7 @@ export function ResultDialog({
         <p className="truncate text-sm text-ink-soft">{item.title}</p>
         {!done && (
           <>
-            <div className="mx-auto grid size-20 animate-bounce place-items-center rounded-full bg-accent-soft text-4xl" aria-hidden>
+            <div className="mx-auto grid size-20 medal animate-bounce place-items-center rounded-full text-4xl" aria-hidden>
               🧙
             </div>
             <h2 id="grading-title" className="heading mt-4 text-2xl">
@@ -82,7 +82,7 @@ export function ResultDialog({
         {done && sub?.status === "GRADED" && (
           <>
             <p className="text-sm text-ink-soft">任務結算</p>
-            <h2 id="grading-title" className="heading mt-1 text-5xl text-accent">
+            <h2 id="grading-title" className="heading emboss mt-1 text-5xl text-accent">
               {Number(sub.ai_score)} 分
             </h2>
             {diff && (
@@ -93,7 +93,7 @@ export function ResultDialog({
                 )}
                 <p className="heading text-xl">+{diff.xpDelta} XP</p>
                 {diff.levelAfter > diff.levelBefore && (
-                  <p className="rounded-xl bg-accent-soft p-3 text-lg">
+                  <p className="card bg-accent-soft p-3 text-lg">
                     🎉 升級！Lv.{diff.levelBefore} → <b>Lv.{diff.levelAfter}</b>　{diff.titleAfter}
                   </p>
                 )}
@@ -122,7 +122,7 @@ export function ResultDialog({
               </div>
             )}
             {sub.mentor_comment && (
-              <blockquote className="mt-4 rounded-xl bg-surface-2 p-3 text-left text-sm leading-relaxed">🧙 {sub.mentor_comment}</blockquote>
+              <blockquote className="card mt-5 p-3 text-left text-sm leading-relaxed">🧙 {sub.mentor_comment}</blockquote>
             )}
           </>
         )}

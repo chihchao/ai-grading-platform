@@ -1,4 +1,4 @@
-/** 首頁群島的配置（SPEC 5.5）：每門課一座島，決定主題、位置與島之間的橋 */
+/** 首頁群島的配置（SPEC 5.5）：每門課一座島，決定主題與位置 */
 import type { Point } from "./layout";
 import { hashString } from "./random";
 
@@ -9,7 +9,6 @@ export type Theme = (typeof THEMES)[number];
 
 /** 島面的位置；y 是島面高度，海面為 0 */
 export type Place = Point & { y: number };
-export type IslandLink = { from: number; to: number };
 
 /**
  * 由課程 id 決定主題；撞到已用過的就換下一種，六門課以內不重複。
@@ -28,15 +27,15 @@ export function assignThemes(ids: string[]): Theme[] {
   return out;
 }
 
-const GAP_X = 8.8;
-const GAP_Z = 9.6;
+const GAP_X = 10.2;
+const GAP_Z = 10.4;
 
 function groundPoints(count: number, portrait: boolean): (Point & { row: number; rows: number })[] {
   if (portrait && count <= 6) {
     // 手機：左右交錯排成一列，島才夠大
     return Array.from({ length: count }, (_, i) => ({
       x: count === 1 ? 0 : i % 2 ? 2.4 : -2.4,
-      z: (i - (count - 1) / 2) * 7,
+      z: (i - (count - 1) / 2) * 8.5,
       row: i,
       rows: count,
     }));
@@ -64,18 +63,6 @@ export function archipelago(themes: Theme[], portrait: boolean): Place[] {
   });
 }
 
-/** 每座島接到前面最近的一座，全部連成一片 */
-export function islandLinks(places: Place[]): IslandLink[] {
-  return places.slice(1).map((p, k) => {
-    const to = k + 1;
-    let from = 0;
-    for (let j = 1; j < to; j++) {
-      if (Math.hypot(places[j].x - p.x, places[j].z - p.z) < Math.hypot(places[from].x - p.x, places[from].z - p.z)) from = j;
-    }
-    return { from, to };
-  });
-}
-
 /** 建築正面的方向（0 朝向觀看者）：斜向左前或右前，選離其他島比較遠的一邊；碼頭前方太擠時改朝側面 */
 export function facings(places: Place[], themes: Theme[]): number[] {
   return places.map((p, i) => {
@@ -87,10 +74,3 @@ export function facings(places: Place[], themes: Theme[]): number[] {
     return themes[i] === "harbor" && room(turn) < 5 ? widest([-0.25, 0.25, -0.4, 0.4]) : turn;
   });
 }
-
-/** 島的輪廓：角度 a 方向的半徑；海面著色器用同一條公式畫浪線 */
-export function islandOutline(a: number, phase: number): number {
-  return COURSE_ISLAND_R + 0.16 * Math.sin(3 * a + phase) + 0.09 * Math.sin(5 * a + phase * 2);
-}
-
-export const islandPhase = (courseId: string) => ((hashString(courseId) % 1000) / 1000) * Math.PI * 2;

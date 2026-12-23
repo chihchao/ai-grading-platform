@@ -1,7 +1,8 @@
-/** 首頁群島的模型：六種主題建築、島體、花木與橋。建築正面朝 +z，島面高度為 0 */
+/** 首頁群島的模型：六種主題建築、島體與花木。建築正面朝 +z，島面高度為 0 */
 import * as THREE from "three";
-import { COURSE_ISLAND_R as R, type Place, type Theme } from "@/lib/island/course-island";
+import type { Theme } from "@/lib/island/course-island";
 import { seeded } from "@/lib/island/random";
+import type { IslandShape } from "@/lib/island/shape";
 import { DIAMOND, LONG_CRYSTAL } from "./geometry";
 import { blob, flowers, islandBase, tree } from "./nature";
 import { TOY } from "./palette";
@@ -274,14 +275,13 @@ const BUILD: Record<Theme, BuildTheme> = { clock, classroom, library, arcade, st
 const angleGap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 /**
- * 組出一座島。height 是島面離海面的高度，turn 是建築正面的方向，linkAngles 是橋的方向（花木會讓開）。
+ * 組出一座島。height 是島面離海面的高度，turn 是建築正面的方向。
  */
-export function buildIsland(theme: Theme, seed: number, phase: number, height: number, turn: number, linkAngles: number[]): IslandModel {
+export function buildIsland(theme: Theme, seed: number, shape: IslandShape, height: number, turn: number): IslandModel {
   const rnd = seeded(seed);
   const k = new ToyKit();
-  islandBase(k, R, phase, height, rnd);
-  k.add(blob(R, phase + 1.2, [{ offset: -0.98, y: 0.025 }, { offset: -0.93, y: 0 }], 60), TOY.path, undefined, { shade: 0 });
-  for (const a of linkAngles) k.box(0.95, 0.03, 1.3, TOY.path, [Math.cos(a) * 2.45, -0.005, Math.sin(a) * 2.45], { r: [0, HALF - a, 0], shade: 0 });
+  islandBase(k, shape, height, rnd);
+  k.add(blob((a) => shape.at(a) * 0.7, [{ offset: 0, y: 0.025 }, { offset: 0.05, y: 0 }], 72), TOY.path, undefined, { shade: 0 });
 
   const front = HALF - turn;
   // 碼頭高度要對準海面，其他建築可以放大
@@ -297,8 +297,8 @@ export function buildIsland(theme: Theme, seed: number, phase: number, height: n
     const a = ((i + rnd() * 0.5) / 17) * Math.PI * 2;
     const tone = rnd();
     const size = 0.8 + rnd() * 0.35;
-    if (linkAngles.some((l) => angleGap(a, l) < 0.42) || angleGap(a, front) < (theme === "harbor" ? 0.55 : 0.3)) continue;
-    const r = R - 0.55 + rnd() * 0.12;
+    if (angleGap(a, front) < (theme === "harbor" ? 0.55 : 0.3)) continue;
+    const r = shape.at(a) - 0.55 + rnd() * 0.12;
     const p: V3 = [Math.cos(a) * r, 0, Math.sin(a) * r];
     if (Math.sin(a) < 0.05) tree(k, p, size, tone);
     else if (!crystal && Math.sin(a) > 0.3) {
@@ -316,8 +316,8 @@ export function buildIsland(theme: Theme, seed: number, phase: number, height: n
   // 岸邊的石頭
   for (let i = 0; i < 2; i++) {
     const a = 0.5 + rnd() * 2.1;
-    if (linkAngles.some((l) => angleGap(a, l) < 0.4) || angleGap(a, front) < 0.55) continue;
-    k.ball(0.26 + rnd() * 0.12, TOY.stone, [Math.cos(a) * (R + 0.6), -height + 0.02, Math.sin(a) * (R + 0.6)], { s: [1.2, 0.65, 1] });
+    if (angleGap(a, front) < 0.55) continue;
+    k.ball(0.26 + rnd() * 0.12, TOY.stone, [Math.cos(a) * (shape.at(a) + 0.6), -height + 0.02, Math.sin(a) * (shape.at(a) + 0.6)], { s: [1.2, 0.65, 1] });
   }
 
   const movers = parts.map(({ kind, at, build }): Mover => {
@@ -327,44 +327,4 @@ export function buildIsland(theme: Theme, seed: number, phase: number, height: n
     return { kind, at: [p.x, p.y, p.z], geometry: m.build() };
   });
   return { body: k.build(), movers };
-}
-
-// ---------- 橋與石階 ----------
-
-/** 高度相近用木橋，落差大用石階 */
-export function buildLinks(links: { a: Place; b: Place }[]): THREE.BufferGeometry | null {
-  if (links.length === 0) return null;
-  const k = new ToyKit();
-  for (const { a, b } of links) {
-    const dx = b.x - a.x;
-    const dz = b.z - a.z;
-    const span = Math.hypot(dx, dz);
-    const start = R - 0.4;
-    const length = span - start * 2;
-    const rise = b.y - a.y;
-    const stairs = Math.abs(rise) > 0.75;
-    const height = (t: number) => rise * t - (stairs ? 0 : Math.sin(t * Math.PI) * 0.14);
-    k.at([a.x + (dx / span) * start, a.y, a.z + (dz / span) * start], Math.atan2(dx, dz), () => {
-      const n = stairs ? Math.max(6, Math.round(Math.abs(rise) / 0.15)) : Math.round(length / 0.23);
-      for (let i = 0; i < n; i++) {
-        const t = (i + 0.5) / n;
-        if (stairs) k.box(1, 0.4, length / n + 0.03, TOY.cream, [0, height(t) - 0.37, t * length], { shade: 0.25 });
-        else k.box(1, 0.07, length / n - 0.02, i % 3 ? TOY.wood : TOY.plank, [0, height(t) - 0.02, t * length]);
-      }
-      for (const x of [-0.52, 0.52]) {
-        const posts = [0, 1 / 3, 2 / 3, 1];
-        for (const t of posts) {
-          k.cyl(0.06, 0.06, 0.75, TOY.darkWood, [x, height(t) - 0.2, t * length], undefined, 10);
-          k.ball(0.07, TOY.wood, [x, height(t) + 0.55, t * length]);
-        }
-        const rope = posts.slice(1).flatMap((t, i) => [
-          new THREE.Vector3(x, height(posts[i]) + 0.42, posts[i] * length),
-          new THREE.Vector3(x, height((t + posts[i]) / 2) + 0.3, ((t + posts[i]) / 2) * length),
-        ]);
-        rope.push(new THREE.Vector3(x, height(1) + 0.42, length));
-        k.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rope), 24, 0.022, 5), "#dcb070", undefined, { shade: 0 });
-      }
-    });
-  }
-  return k.build();
 }

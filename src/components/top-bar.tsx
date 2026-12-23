@@ -3,13 +3,14 @@ import { getCurrentUser } from "@/lib/auth";
 
 export function TopBarShell({ children }: { children?: React.ReactNode }) {
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-surface/85 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
-        <Link href="/courses" className="heading flex items-center gap-2 text-lg text-ink">
+    // 浮在內容上的木板；總高 3.5rem，兩側留空的地方不擋住後面的 3D 畫面
+    <header className="pointer-events-none sticky top-0 z-20 px-3 pt-2">
+      <div className="plank pointer-events-auto mx-auto flex h-12 max-w-5xl items-center gap-3 px-3 sm:px-4">
+        <Link href="/courses" className="heading flex min-w-0 items-center gap-2 text-base sm:text-lg">
           <span aria-hidden>🏕️</span>
-          <span>AI 評分冒險公會</span>
+          <span className="truncate">AI 評分冒險公會</span>
         </Link>
-        <div className="ml-auto flex items-center gap-2 text-sm">{children}</div>
+        <div className="ml-auto flex shrink-0 items-center gap-2 text-sm">{children}</div>
       </div>
     </header>
   );
@@ -25,7 +26,7 @@ export async function TopBarUser() {
           平台管理
         </Link>
       )}
-      <span className="hidden max-w-48 truncate text-ink-soft sm:inline" title={user.email}>
+      <span className="hidden max-w-48 truncate sm:inline" title={user.email}>
         {user.name}
       </span>
       <form action="/auth/signout" method="post">

@@ -55,11 +55,11 @@ export function CoursesHome({ courses, menus }: { courses: ArchipelagoCourse[]; 
 
   const menu = menus.find((m) => m.id === menuId);
   return (
-    <div className="fixed inset-x-0 top-14 bottom-0 overflow-hidden">
+    <div className="fixed inset-0 overflow-hidden">
       <SceneBoundary onFail={() => setFailed(true)}>
         <ArchipelagoScene key={sceneKey} courses={courses} time={night ? "night" : "day"} still={still} onSelect={enter} />
       </SceneBoundary>
-      <div className="pointer-events-none absolute inset-3 z-20 flex flex-col items-start gap-2">
+      <div className="pointer-events-none absolute inset-3 top-18 z-20 flex flex-col items-start gap-3">
         <h1 className="sr-only">我的課程</h1>
         <nav aria-label="課程選單" className="pointer-events-auto flex flex-wrap gap-2">
           {menus.map((m) => (
@@ -76,7 +76,7 @@ export function CoursesHome({ courses, menus }: { courses: ArchipelagoCourse[]; 
           ))}
         </nav>
         {menu && (
-          <section aria-label={menu.label} className="pointer-events-auto min-h-0 w-full max-w-md overflow-y-auto overscroll-contain">
+          <section aria-label={menu.label} className="board pointer-events-auto mb-3 min-h-0 w-full max-w-md overflow-y-auto overscroll-contain p-3 pb-5">
             {menu.content}
           </section>
         )}

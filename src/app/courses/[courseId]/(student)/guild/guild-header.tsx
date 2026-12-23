@@ -5,8 +5,8 @@ import { talkHref } from "@/lib/guild-talk";
 import { PanelLink } from "../panel-link";
 import { ScrollReset } from "./talk/read-marks";
 
-/** 公會面板的標題與「公告／交流」分頁 */
-export async function GuildHeader({ ctx, tab, view, action }: { ctx: CourseContext; tab: "news" | "talk"; /** 目前畫面的代號，換畫面時捲回最上方 */ view: string; action?: ReactNode }) {
+/** 公會面板的標題與「公告／交流／排行榜」分頁 */
+export async function GuildHeader({ ctx, tab, view, action }: { ctx: CourseContext; tab: "news" | "talk" | "ranking"; /** 目前畫面的代號，換畫面時捲回最上方 */ view: string; action?: ReactNode }) {
   const courseId = ctx.course.id;
   const [{ unread }, talk] = await Promise.all([getAnnouncements(courseId, ctx.user.id), getTalkSummary(courseId)]);
   const tabClass = (on: boolean) =>
@@ -38,6 +38,11 @@ export async function GuildHeader({ ctx, tab, view, action }: { ctx: CourseConte
             talk.hasNew && <span role="img" aria-label="有新文章" className="size-2 rounded-full bg-bad" />
           )}
         </PanelLink>
+        {ctx.course.leaderboard_enabled && (
+          <PanelLink href={`/courses/${courseId}/guild/ranking`} aria-current={tab === "ranking" ? "page" : undefined} className={tabClass(tab === "ranking")}>
+            🏆 排行榜
+          </PanelLink>
+        )}
       </nav>
     </header>
   );
