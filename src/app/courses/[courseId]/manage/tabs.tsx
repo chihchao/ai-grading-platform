@@ -9,6 +9,7 @@ export function ManageTabs() {
   const base = `/courses/${courseId}/manage`;
   const tabs = [
     { href: base, label: "任務" },
+    { href: `${base}/announcements`, label: "公告" },
     { href: `${base}/submissions`, label: "繳交與成績" },
     { href: `${base}/members`, label: "成員" },
     { href: `${base}/settings`, label: "課程設定" },

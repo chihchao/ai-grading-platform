@@ -1,24 +1,28 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteAssignment, saveAssignment, type AssignmentInput } from "@/app/actions/assignments";
 
 type Initial = Omit<AssignmentInput, "courseId"> & { id: string };
 
+const toFields = (initial: Initial | null) => ({
+  title: initial?.title ?? "",
+  description: initial?.description ?? "",
+  rubric: initial?.rubric ?? "",
+  maxScore: String(initial?.maxScore ?? 100),
+  competencies: initial?.competencies ?? "",
+  xpReward: String(initial?.xpReward ?? 100),
+  difficulty: String(initial?.difficulty ?? 1),
+  questType: initial?.questType ?? "main",
+  isActive: initial?.isActive ?? true,
+});
+
 export function AssignmentForm({ courseId, initial }: { courseId: string; initial: Initial | null }) {
   const router = useRouter();
-  const [v, setV] = useState({
-    title: initial?.title ?? "",
-    description: initial?.description ?? "",
-    rubric: initial?.rubric ?? "",
-    maxScore: String(initial?.maxScore ?? 100),
-    competencies: initial?.competencies ?? "",
-    xpReward: String(initial?.xpReward ?? 100),
-    difficulty: String(initial?.difficulty ?? 1),
-    questType: initial?.questType ?? "main",
-    isActive: initial?.isActive ?? true,
-  });
+  // 離開的頁面會留在文件裡，欄位 id 要各自不同，標籤才不會對到別頁的欄位
+  const uid = useId();
+  const [v, setV] = useState(() => toFields(initial));
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -32,47 +36,48 @@ export function AssignmentForm({ courseId, initial }: { courseId: string; initia
         setError(null);
         start(async () => {
           const r = await saveAssignment({ ...v, id: initial?.id, courseId, questType: v.questType as "main" | "side" });
-          if (r.ok) router.push(`/courses/${courseId}/manage`);
-          else setError(r.error);
+          if (!r.ok) return setError(r.error);
+          if (!initial) setV(toFields(null)); // Next.js 會保留離開頁面的狀態，不清空的話下次新增會看到上一個任務
+          router.push(`/courses/${courseId}/manage`);
         });
       }}
     >
       <div>
-        <label className="label" htmlFor="title">任務標題</label>
-        <input id="title" className="input" value={v.title} onChange={set("title")} maxLength={200} required />
+        <label className="label" htmlFor={`${uid}-title`}>任務標題</label>
+        <input id={`${uid}-title`} className="input" value={v.title} onChange={set("title")} maxLength={200} required />
       </div>
       <div>
-        <label className="label" htmlFor="description">任務說明（學生看得到）</label>
-        <textarea id="description" className="input min-h-28" value={v.description} onChange={set("description")} />
+        <label className="label" htmlFor={`${uid}-description`}>任務說明（學生看得到）</label>
+        <textarea id={`${uid}-description`} className="input min-h-28" value={v.description} onChange={set("description")} />
       </div>
       <div>
-        <label className="label" htmlFor="rubric">評分標準（AI 依此評分，學生也看得到）</label>
-        <textarea id="rubric" className="input min-h-36" value={v.rubric} onChange={set("rubric")} required placeholder={"例如：\n1. 正確說明概念（40 分）\n2. 舉出生活中的例子（30 分）\n3. 文字清楚、有條理（30 分）"} />
+        <label className="label" htmlFor={`${uid}-rubric`}>評分標準（AI 依此評分，學生也看得到）</label>
+        <textarea id={`${uid}-rubric`} className="input min-h-36" value={v.rubric} onChange={set("rubric")} required placeholder={"例如：\n1. 正確說明概念（40 分）\n2. 舉出生活中的例子（30 分）\n3. 文字清楚、有條理（30 分）"} />
       </div>
       <div>
-        <label className="label" htmlFor="competencies">培養的能力（每行一項「能力名稱: 權重」，權重 1–10，可省略）</label>
-        <textarea id="competencies" className="input min-h-24 font-mono text-sm" value={v.competencies} onChange={set("competencies")} placeholder={"邏輯思考: 3\n創意表達: 2\n溝通合作"} />
+        <label className="label" htmlFor={`${uid}-competencies`}>培養的能力（每行一項「能力名稱: 權重」，權重 1–10，可省略）</label>
+        <textarea id={`${uid}-competencies`} className="input min-h-24 font-mono text-sm" value={v.competencies} onChange={set("competencies")} placeholder={"邏輯思考: 3\n創意表達: 2\n溝通合作"} />
       </div>
       <div className="grid gap-4 sm:grid-cols-4">
         <div>
-          <label className="label" htmlFor="maxScore">滿分</label>
-          <input id="maxScore" type="number" min={1} max={1000} className="input" value={v.maxScore} onChange={set("maxScore")} required />
+          <label className="label" htmlFor={`${uid}-maxScore`}>滿分</label>
+          <input id={`${uid}-maxScore`} type="number" min={1} max={1000} className="input" value={v.maxScore} onChange={set("maxScore")} required />
         </div>
         <div>
-          <label className="label" htmlFor="xpReward">滿分可得 XP</label>
-          <input id="xpReward" type="number" min={0} max={10000} className="input" value={v.xpReward} onChange={set("xpReward")} required />
+          <label className="label" htmlFor={`${uid}-xpReward`}>滿分可得 XP</label>
+          <input id={`${uid}-xpReward`} type="number" min={0} max={10000} className="input" value={v.xpReward} onChange={set("xpReward")} required />
         </div>
         <div>
-          <label className="label" htmlFor="difficulty">難度（1–5 星）</label>
-          <select id="difficulty" className="input" value={v.difficulty} onChange={set("difficulty")}>
+          <label className="label" htmlFor={`${uid}-difficulty`}>難度（1–5 星）</label>
+          <select id={`${uid}-difficulty`} className="input" value={v.difficulty} onChange={set("difficulty")}>
             {[1, 2, 3, 4, 5].map((n) => (
               <option key={n} value={n}>{"★".repeat(n)}</option>
             ))}
           </select>
         </div>
         <div>
-          <label className="label" htmlFor="questType">任務類型</label>
-          <select id="questType" className="input" value={v.questType} onChange={set("questType")}>
+          <label className="label" htmlFor={`${uid}-questType`}>任務類型</label>
+          <select id={`${uid}-questType`} className="input" value={v.questType} onChange={set("questType")}>
             <option value="main">主線任務</option>
             <option value="side">支線任務</option>
           </select>

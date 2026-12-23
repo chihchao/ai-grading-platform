@@ -3,6 +3,8 @@ import { avatarLook } from "./avatar-look";
 import { COURSE_ISLAND_R, archipelago, assignThemes, islandLinks } from "./course-island";
 import {
   AVATAR_R,
+  GUILD,
+  START,
   decorations,
   islandRadius,
   questSpots,
@@ -23,9 +25,10 @@ const quests = (n: number): IslandQuest[] =>
     status: "todo",
     mastery: 0,
   }));
+const places = (n: number) => [GUILD, ...questSpots(quests(n))];
 const terrain = (n: number): Terrain => ({
   walkR: walkRadius(islandRadius(n)),
-  obstacles: questSpots(quests(n)).map((s) => ({ x: s.x, z: s.z, r: s.radius })),
+  obstacles: places(n).map((s) => ({ x: s.x, z: s.z, r: s.radius })),
 });
 
 describe("島嶼配置", () => {
@@ -41,7 +44,8 @@ describe("島嶼配置", () => {
   });
 
   it("建築之間留有空間，石板不會壓到別的建築", () => {
-    const spots = questSpots(quests(40));
+    // 四種造型的占地不同，每個位置都用占地最大的來檢查
+    const spots = [GUILD, ...questSpots(quests(40).map((q) => ({ ...q, kind: "quiz" as const })))];
     for (const a of spots) {
       for (const b of spots) {
         if (a === b) continue;
@@ -65,12 +69,12 @@ describe("裝飾", () => {
 });
 
 describe("尋路", () => {
-  it.each([5, 15, 40])("%i 個任務時，從中央都走得到每個石板且不穿過建築", (n) => {
+  it.each([5, 15, 40])("%i 個任務時，從公會門前都走得到每個踏板且不穿過建築", (n) => {
     const t = terrain(n);
-    for (const s of questSpots(quests(n))) {
-      const path = findPath(t, { x: 0, z: 0 }, s.pad);
+    for (const s of places(n)) {
+      const path = findPath(t, START, s.pad);
       expect(path.at(-1)).toEqual(s.pad);
-      let at = { x: 0, z: 0 };
+      let at = START;
       for (const p of path) {
         for (let k = 0; k <= 1; k += 0.05) {
           const q = { x: at.x + (p.x - at.x) * k, z: at.z + (p.z - at.z) * k };
@@ -86,7 +90,7 @@ describe("尋路", () => {
     const t = terrain(5);
     const { x, z } = slotPosition(0);
     const out = resolveCollisions(t, { x: x + 0.1, z });
-    expect(Math.hypot(out.x - x, out.z - z)).toBeGreaterThanOrEqual(t.obstacles[0].r + AVATAR_R - 1e-6);
+    expect(Math.hypot(out.x - x, out.z - z)).toBeGreaterThanOrEqual(t.obstacles[1].r + AVATAR_R - 1e-6);
     expect(Math.hypot(...Object.values(resolveCollisions(t, { x: 99, z: 0 })))).toBeCloseTo(t.walkR);
   });
 });
@@ -94,7 +98,7 @@ describe("尋路", () => {
 describe("角色移動", () => {
   const setup = () => {
     const world = new IslandWorld();
-    world.setIsland(questSpots(quests(15)), islandRadius(15));
+    world.setIsland(places(15), islandRadius(15));
     const onEnter = vi.fn();
     world.setHandlers(onEnter, () => {});
     const run = (seconds: number) => {
@@ -105,21 +109,39 @@ describe("角色移動", () => {
 
   it("點建築會走到石板並只觸發該任務", () => {
     const { world, run, onEnter } = setup();
-    for (const id of ["q14", "q3", "q9"]) {
+    for (const id of ["q14", "q3", GUILD.id, "q9"]) {
       onEnter.mockClear();
-      world.walkToQuest(id);
+      world.walkToPlace(id);
       run(10);
       expect(world.zone).toBe(id);
       expect(onEnter.mock.calls).toEqual([[id]]);
     }
   });
 
+  it("進島時站在公會門前，不會直接觸發任何建築", () => {
+    const { world, run, onEnter } = setup();
+    run(1);
+    expect(world.zone).toBeNull();
+    expect(onEnter).not.toHaveBeenCalled();
+  });
+
+  it("從島的另一側走到公會，鏡頭會轉到正面", () => {
+    const { world, run } = setup();
+    world.orbit(300, 0);
+    world.walkTo({ x: 0, z: -5 });
+    run(6);
+    world.walkToPlace(GUILD.id);
+    run(8);
+    expect(world.zone).toBe(GUILD.id);
+    expect(Math.cos(world.camera.theta - GUILD.rotation)).toBeGreaterThan(0.99);
+  });
+
   it("按住方向鍵會移動並取消自動行走，放開就停", () => {
     const { world, run } = setup();
-    world.walkToQuest("q14");
+    world.walkToPlace("q14");
     world.setKey("up", true);
     run(0.3);
-    expect(world.targetQuest).toBeNull();
+    expect(world.target).toBeNull();
     expect(world.player.moving).toBe(true);
     world.setKey("up", false);
     run(0.1);

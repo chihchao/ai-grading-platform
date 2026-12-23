@@ -2,7 +2,7 @@
  * 島上會逐格變動的狀態：角色移動、鏡頭、輸入。
  * 不放進 React 狀態；3D 元件在 useFrame 裡呼叫 update() 後讀取數值。
  */
-import { walkRadius, type Point, type QuestSpot } from "./layout";
+import { GUILD, START, walkRadius, type Place, type Point } from "./layout";
 import { findPath, resolveCollisions, type Terrain } from "./pathfinding";
 
 const WALK_SPEED = 3.4;
@@ -19,14 +19,14 @@ export function lerpAngle(a: number, b: number, k: number): number {
 }
 
 export class IslandWorld {
-  readonly player = { x: 0, z: 0, facing: 0, moving: false, walkPhase: 0, jump: 0, cheer: 0, lift: 0 };
-  readonly camera = { theta: 0.35, phi: 0.98, radius: 13, x: 0, z: 0 };
+  readonly player = { ...START, facing: 0, moving: false, walkPhase: 0, jump: 0, cheer: 0, lift: 0 };
+  readonly camera = { theta: 0.35, phi: 0.98, radius: 13, ...START };
   /** 點地面時顯示的目標圈；life 由 1 降到 0 */
   readonly marker = { x: 0, z: 0, life: 0 };
   zone: string | null = null;
-  targetQuest: string | null = null;
+  target: string | null = null;
   /** 正在注入作品的任務，與水晶吸收的程度（0–1）；結束後慢慢退去 */
-  infusing: QuestSpot | null = null;
+  infusing: Place | null = null;
   private charge = 0;
   private charged: string | null = null;
 
@@ -40,7 +40,7 @@ export class IslandWorld {
   private path: Point[] = [];
   private stuck = 0;
   private idle = 0;
-  private spots: QuestSpot[] = [];
+  private places: Place[] = [];
   private terrain: Terrain = { walkR: 6, obstacles: [] };
 
   setHandlers(onEnter: (questId: string) => void, onLeave: (questId: string) => void) {
@@ -48,11 +48,11 @@ export class IslandWorld {
     this.onLeave = onLeave;
   }
 
-  setIsland(spots: QuestSpot[], islandR: number) {
-    this.spots = spots;
-    this.terrain = { walkR: walkRadius(islandR), obstacles: spots.map((s) => ({ x: s.x, z: s.z, r: s.radius })) };
+  setIsland(places: Place[], islandR: number) {
+    this.places = places;
+    this.terrain = { walkR: walkRadius(islandR), obstacles: places.map((s) => ({ x: s.x, z: s.z, r: s.radius })) };
     Object.assign(this.player, resolveCollisions(this.terrain, this.player));
-    if (this.targetQuest && !spots.some((s) => s.quest.id === this.targetQuest)) this.stop();
+    if (this.target && !places.some((s) => s.id === this.target)) this.stop();
   }
 
   /** 依畫面比例決定鏡頭距離；直式螢幕拉遠一些，最遠可看見整座島 */
@@ -98,21 +98,22 @@ export class IslandWorld {
     const r = Math.hypot(p.x, p.z);
     const k = r > this.terrain.walkR ? this.terrain.walkR / r : 1;
     this.route({ x: p.x * k, z: p.z * k });
-    this.targetQuest = null;
+    this.target = null;
   }
 
-  walkToQuest(id: string) {
-    const spot = this.spots.find((s) => s.quest.id === id);
+  walkToPlace(id: string) {
+    const spot = this.places.find((s) => s.id === id);
     if (!spot) return;
     if (this.zone === id) {
       this.onEnter(id); // 已經站在門口：直接再開一次
       return;
     }
     this.route(spot.pad);
-    this.targetQuest = id;
+    this.target = id;
     const dx = spot.pad.x - this.player.x;
     const dz = spot.pad.z - this.player.z;
-    if (Math.hypot(dx, dz) > 2) this.goal.theta = lerpAngle(this.goal.theta, Math.atan2(-dx, -dz), 0.5);
+    if (id === GUILD.id) this.goal.theta = lerpAngle(this.goal.theta, GUILD.rotation, 1); // 公會在島中央，從哪裡走來都轉到正面
+    else if (Math.hypot(dx, dz) > 2) this.goal.theta = lerpAngle(this.goal.theta, Math.atan2(-dx, -dz), 0.5);
   }
 
   hop() {
@@ -127,7 +128,7 @@ export class IslandWorld {
   /** 舉起作品注入任務水晶：角色面向水晶，鏡頭拉近並同時照到兩者，結束後回到原本的距離 */
   infuse(questId: string) {
     this.stop();
-    this.infusing = this.spots.find((s) => s.quest.id === questId) ?? null;
+    this.infusing = this.places.find((s) => s.id === questId) ?? null;
     this.charged = questId;
     this.charge = 0;
   }
@@ -188,7 +189,7 @@ export class IslandWorld {
 
   private stop() {
     this.path = [];
-    this.targetQuest = null;
+    this.target = null;
   }
 
   private route(to: Point) {
@@ -225,11 +226,11 @@ export class IslandWorld {
   private updateZone() {
     let zone: string | null = null;
     let best = PAD_TRIGGER;
-    for (const s of this.spots) {
+    for (const s of this.places) {
       const d = Math.hypot(s.pad.x - this.player.x, s.pad.z - this.player.z);
       if (d < best) {
         best = d;
-        zone = s.quest.id;
+        zone = s.id;
       }
     }
     if (zone === this.zone) return;
@@ -237,7 +238,7 @@ export class IslandWorld {
     this.zone = zone;
     if (prev) this.onLeave(prev);
     // 自動走向別處途中經過的門口不觸發
-    if (zone && (!this.path.length || this.targetQuest === zone)) {
+    if (zone && (!this.path.length || this.target === zone)) {
       this.stop();
       this.hop();
       this.onEnter(zone);
@@ -246,12 +247,12 @@ export class IslandWorld {
 
   private updateCamera(dt: number) {
     const { camera, goal, player, infusing } = this;
-    const target = infusing ? { x: (player.x + infusing.x) / 2, z: (player.z + infusing.z) / 2 } : player;
+    const focus = infusing ? { x: (player.x + infusing.x) / 2, z: (player.z + infusing.z) / 2 } : player;
     const radius = infusing ? Math.hypot(player.x - infusing.x, player.z - infusing.z) * 1.6 + 5.5 : goal.radius;
     camera.theta += (goal.theta - camera.theta) * ease(6, dt);
     camera.phi += (goal.phi - camera.phi) * ease(6, dt);
     camera.radius += (radius - camera.radius) * ease(6, dt);
-    camera.x += (target.x - camera.x) * ease(5, dt);
-    camera.z += (target.z - camera.z) * ease(5, dt);
+    camera.x += (focus.x - camera.x) * ease(5, dt);
+    camera.z += (focus.z - camera.z) * ease(5, dt);
   }
 }

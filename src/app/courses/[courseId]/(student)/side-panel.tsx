@@ -4,13 +4,13 @@ import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useGrading } from "@/components/grading-provider";
 
-/** 側邊面板（手機從底部滑出）。不擋住後面的島嶼，走路時可以繼續看任務 */
-export function QuestPanel({ children }: { children: React.ReactNode }) {
+/** 側邊面板（手機從底部滑出）。不擋住後面的島嶼，走路時可以繼續看內容 */
+export function SidePanel({ label, children }: { label: string; children: React.ReactNode }) {
   const router = useRouter();
   const ref = useRef<HTMLElement>(null);
   const { infusion } = useGrading();
   // 按下時才讀網址，面板外框就能預先產生、一點就出現
-  const close = useCallback(() => router.replace(location.pathname.split("/quests/")[0], { scroll: false }), [router]);
+  const close = useCallback(() => router.replace(location.pathname.split("/").slice(0, 3).join("/"), { scroll: false }), [router]);
 
   useEffect(() => ref.current?.focus({ preventScroll: true }), []);
 
@@ -29,7 +29,7 @@ export function QuestPanel({ children }: { children: React.ReactNode }) {
     <aside
       ref={ref}
       tabIndex={-1}
-      aria-label="任務內容"
+      aria-label={label}
       data-panel
       className={`slide-panel fixed inset-x-0 bottom-0 z-30 flex h-[72dvh] flex-col rounded-t-3xl border border-line bg-bg shadow-2xl transition-transform duration-300 outline-none sm:top-14 sm:left-auto sm:h-auto sm:w-[30rem] sm:rounded-none sm:rounded-l-3xl ${
         infusion ? "max-sm:translate-y-full" : "" // 手機上先讓開，才看得到注入動畫

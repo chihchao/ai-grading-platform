@@ -4,6 +4,7 @@ import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TrackedSubmission } from "@/lib/grading/tracker";
+import { sortAnnouncements, unreadIds, type Announcement } from "@/lib/announcements";
 import { selectAll } from "@/lib/supabase/select-all";
 import {
   computeLeaderboard,
@@ -109,6 +110,21 @@ export const getAssignments = cache(async (courseId: string): Promise<Assignment
     .order("quest_type")
     .order("created_at");
   return (data ?? []) as AssignmentRow[];
+});
+
+/** 課程公告（置頂在前）與我還沒看過的公告編號 */
+export const getAnnouncements = cache(async (courseId: string, userId: string): Promise<{ items: Announcement[]; unread: string[] }> => {
+  const supabase = await createClient();
+  const [{ data }, { data: member }] = await Promise.all([
+    supabase
+      .from("announcements")
+      .select("id, title, body, pinned, assignment_id, created_by, created_at, updated_at")
+      .eq("course_id", courseId)
+      .order("created_at", { ascending: false }),
+    supabase.from("course_members").select("announcements_read_at").eq("course_id", courseId).eq("user_id", userId).maybeSingle(),
+  ]);
+  const items = sortAnnouncements((data ?? []) as Announcement[]);
+  return { items, unread: unreadIds(items, member?.announcements_read_at ?? null, userId) };
 });
 
 export const getMySubmissions = cache(async (courseId: string, userId: string): Promise<SubmissionRow[]> => {

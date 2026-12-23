@@ -2,8 +2,9 @@
 
 import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import { AnnouncementList, type AnnouncementItem } from "@/components/announcement-list";
 import { GradingProvider, useGrading, type GradingApi } from "@/components/grading-provider";
-import { STATUS_TEXT, type IslandQuest, type QuestStatus } from "@/lib/island/layout";
+import { GUILD, STATUS_TEXT, type IslandQuest, type QuestStatus } from "@/lib/island/layout";
 import type { CrystalResult } from "@/lib/crystal";
 import { levelInfo, xpForLevel } from "@/lib/rpg";
 
@@ -34,6 +35,12 @@ function fakeQuests(count: number, choice: QuestStatus | "mixed", score: number)
     };
   });
 }
+
+const fakeAnnouncements = (unread: number): AnnouncementItem[] => [
+  { id: "a1", title: "期末專題報告：分組與時程", body: "請在 12/28 前完成分組。\n範例作品：https://example.com/projects/2025。\n有問題請到研究室討論。", pinned: true, date: "2026/12/15", edited: true, unread: false, quest: { title: "期末專題報告", href: "#" } },
+  { id: "a2", title: "下週三停課一次", body: "改為線上自主學習，請完成「迴圈小測驗」。", pinned: false, date: "2026/12/23", edited: false, unread: unread > 0, quest: null },
+  { id: "a3", title: "教室改到資訊大樓 305", body: "", pinned: false, date: "2026/12/22", edited: false, unread: unread > 1, quest: null },
+];
 
 const fakeFacet = (name: string, rating: number, previous: number | null = null, weakest = false) => ({ name, rating, previous, weakest });
 /** 晶面圖的各種情況：重交進步、第一次繳交、重交退步、沒有設定能力的支線 */
@@ -99,10 +106,13 @@ function Prototype() {
   const [level, setLevel] = useState(5);
   const [student, setStudent] = useState(1);
   const [night, setNight] = useState(false);
+  const [unread, setUnread] = useState(2);
   const [openId, setOpenId] = useState<string | null>(null);
   const quests = useMemo(() => fakeQuests(count, status, score), [count, status, score]);
   const enter = useCallback((id: string) => setOpenId(id), []);
   const leave = useCallback(() => setOpenId(null), []);
+  const readAll = useCallback(async () => setUnread(0), []);
+  const guild = useMemo(() => ({ unread }), [unread]);
   const open = quests.find((q) => q.id === openId);
 
   return (
@@ -115,6 +125,7 @@ function Prototype() {
         celebration={celebration}
         infusion={infusion}
         onStage={registerStage}
+        guild={guild}
         onQuestEnter={enter}
         onQuestLeave={leave}
       />
@@ -158,6 +169,9 @@ function Prototype() {
               ))}
             </select>
           </label>
+          <button type="button" className="btn-ghost w-full" onClick={() => setUnread((n) => (n ? 0 : 2))}>
+            {unread ? "公告全部已讀" : "收到新公告"}
+          </button>
           <button type="button" className="btn-ghost w-full" onClick={() => setStudent((n) => n + 1)}>
             換一隻角色
           </button>
@@ -189,6 +203,19 @@ function Prototype() {
         </div>
       </details>
 
+      {openId === GUILD.id && (
+        <aside className="card absolute inset-x-3 bottom-3 z-30 p-5 sm:inset-x-auto sm:right-3 sm:w-80">
+          <div className="flex items-start gap-2">
+            <h2 className="heading min-w-0 flex-1 text-xl">冒險者公會</h2>
+            <button type="button" className="btn-ghost px-2 py-1" aria-label="關閉" onClick={leave}>
+              ✕
+            </button>
+          </div>
+          <div className="mt-3 max-h-[60dvh] overflow-y-auto">
+            <AnnouncementList items={fakeAnnouncements(unread)} onRead={readAll} />
+          </div>
+        </aside>
+      )}
       {open && (
         <aside className="card absolute inset-x-3 bottom-3 z-30 p-5 sm:inset-x-auto sm:right-3 sm:w-80">
           <div className="flex items-start gap-2">

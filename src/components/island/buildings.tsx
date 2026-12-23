@@ -3,16 +3,16 @@
 import { useRef, type ReactNode } from "react";
 import { useFrame, type ThreeElements } from "@react-three/fiber";
 import * as THREE from "three";
-import type { QuestKind, QuestLine, QuestSpot, QuestStatus } from "@/lib/island/layout";
+import type { Place, QuestKind, QuestLine, QuestSpot, QuestStatus } from "@/lib/island/layout";
 import type { IslandWorld } from "@/lib/island/world";
 import { DIAMOND, LONG_CRYSTAL } from "./geometry";
 import { CRYSTAL_COLOR, GOLD, GREY, TOY } from "./palette";
 import { ToyKit } from "./toy-kit";
 
-type Vec3 = [number, number, number];
+export type Vec3 = [number, number, number];
 
 /** 單色的圓潤零件 */
-function Block({ color, children, ...props }: { color: string; children?: ReactNode } & Omit<ThreeElements["mesh"], "children">) {
+export function Block({ color, children, ...props }: { color: string; children?: ReactNode } & Omit<ThreeElements["mesh"], "children">) {
   return (
     <mesh castShadow receiveShadow {...props}>
       {children}
@@ -28,7 +28,7 @@ const grey = (color: string) => `#${luminance.set(color).getHSL(HSL) && luminanc
 
 const models = new Map<string, THREE.BufferGeometry>();
 /** 同款建築共用一份幾何，第一次用到才建立 */
-function model(name: string, closed: boolean, build: (k: ToyKit) => void): THREE.BufferGeometry {
+export function model(name: string, closed: boolean, build: (k: ToyKit) => void): THREE.BufferGeometry {
   const key = `${name}-${closed}`;
   let geometry = models.get(key);
   if (!geometry) {
@@ -40,7 +40,7 @@ function model(name: string, closed: boolean, build: (k: ToyKit) => void): THREE
   return geometry;
 }
 
-function Model({ geometry }: { geometry: THREE.BufferGeometry }) {
+export function Model({ geometry }: { geometry: THREE.BufferGeometry }) {
   return (
     <mesh geometry={geometry} castShadow receiveShadow>
       <meshLambertMaterial vertexColors />
@@ -117,84 +117,185 @@ function Crystal({ line, status, mastery, still, charge }: CrystalProps) {
   );
 }
 
-// ---------- 測驗型：房子與風車 ----------
+// ---------- 測驗型：地下城入口與圓形競技場 ----------
 
-function house(k: ToyKit) {
-  k.box(1.55, 0.12, 1.4, TOY.wall, [0, 0, 0]);
-  k.box(1.3, 1.1, 1.15, TOY.cream, [0, 0.1, 0]);
-  k.box(1.42, 0.1, 1.27, TOY.wall, [0, 1.14, 0]);
-  k.add(new THREE.ConeGeometry(1.12, 0.85, 4).toNonIndexed(), TOY.orange, [0, 1.66, 0], { r: [0, Math.PI / 4, 0], s: [1.03, 1, 0.94], flat: true });
-  k.box(0.22, 0.62, 0.22, TOY.cream, [0.4, 1.35, -0.2]);
-  k.box(0.28, 0.08, 0.28, TOY.orange, [0.4, 1.95, -0.2]);
-  k.box(0.4, 0.66, 0.08, TOY.darkWood, [0, 0.12, 0.57]);
-  k.ball(0.035, TOY.gold, [0.12, 0.45, 0.63]);
-  k.add(new THREE.CylinderGeometry(0.3, 0.3, 0.54, 20, 1, false, 0, Math.PI), TOY.green, [0, 0.8, 0.57], { r: [0, 0, Math.PI / 2], s: [0.7, 1, 1] });
-  for (const x of [-0.44, 0.44]) {
-    k.box(0.32, 0.38, 0.05, TOY.wood, [x, 0.53, 0.57]);
-    k.box(0.34, 0.1, 0.14, TOY.wood, [x, 0.4, 0.63]);
-    for (const dx of [-0.09, 0, 0.09]) k.ball(0.06, TOY.leaf, [x + dx, 0.52, 0.64]);
+const STONE = { base: "#b9b3a6", light: "#cdc7b8", dark: "#9c968b" } as const;
+const SAND = "#ecd6a0";
+const SLIME = "#6fcf74";
+
+/** 圓丘上的石拱門，階梯往內走下去 */
+function dungeon(k: ToyKit) {
+  k.ball(0.86, TOY.leaf, [0, 0.1, -0.16], { s: [1, 1.55, 0.86] });
+  k.ball(0.42, TOY.leafLight, [-0.52, 0.12, 0.02], { s: [1, 1.2, 1] });
+  k.ball(0.4, TOY.leafLight, [0.55, 0.1, -0.1], { s: [1, 1.1, 1] });
+  // 門洞與往下的階梯
+  k.box(0.72, 0.82, 0.1, "#3a2f33", [0, 0.02, 0.56], { shade: 0 });
+  k.disc(0.36, 0.1, "#3a2f33", [0, 0.84, 0.56]);
+  k.box(1.3, 0.14, 0.3, STONE.light, [0, 0, 0.78]);
+  k.box(0.7, 0.09, 0.14, STONE.base, [0, 0, 0.68]);
+  // 石柱與拱圈
+  for (const x of [-0.47, 0.47]) {
+    k.box(0.28, 0.44, 0.44, STONE.base, [x, 0, 0.52]);
+    k.box(0.25, 0.4, 0.42, STONE.light, [x, 0.43, 0.52]);
   }
+  for (let i = 0; i < 7; i++) {
+    const a = ((i + 0.5) / 7) * Math.PI;
+    k.add(new THREE.BoxGeometry(0.23, 0.2, i === 3 ? 0.5 : 0.42), i % 2 ? STONE.light : STONE.base, [Math.cos(a) * 0.47, 0.84 + Math.sin(a) * 0.47, 0.52], { r: [0, 0, a] });
+  }
+  // 拱頂的史萊姆徽記
+  k.ball(0.13, SLIME, [0, 1.31, 0.79], { s: [1.15, 0.9, 0.5] });
+  for (const x of [-0.05, 0.05]) k.ball(0.022, TOY.hair, [x, 1.32, 0.855]);
+  // 火把座
+  for (const x of [-0.47, 0.47]) {
+    k.cyl(0.055, 0.03, 0.26, TOY.darkWood, [x, 0.52, 0.8]);
+    k.cyl(0.075, 0.06, 0.05, STONE.dark, [x, 0.76, 0.8]);
+  }
+  // 散落的石塊
+  k.ball(0.17, STONE.base, [-0.78, 0.07, 0.42], { s: [1.2, 0.8, 1] });
+  k.ball(0.12, STONE.dark, [0.8, 0.05, 0.4], { s: [1.2, 0.8, 1] });
+  k.ball(0.15, STONE.light, [0.3, 1.33, -0.05], { s: [1.2, 0.8, 1] });
 }
 
-function HouseModel({ closed }: { closed: boolean }) {
+/** 關閉時放下的鐵柵門 */
+function portcullis(k: ToyKit) {
+  for (const x of [-0.24, -0.08, 0.08, 0.24]) k.cyl(0.028, 0.028, 1.1, "#6f7478", [x, 0.06, 0.68]);
+  for (const y of [0.3, 0.6, 0.9]) k.box(0.68, 0.05, 0.05, "#6f7478", [0, y, 0.68]);
+}
+
+/** 旗桿立在原點，旗面往 +x */
+function flag(k: ToyKit, color: string, height: number) {
+  k.cyl(0.025, 0.03, height, TOY.darkWood, [0, 0, 0]);
+  k.ball(0.045, TOY.gold, [0, height + 0.02, 0]);
+  k.box(0.34, 0.22, 0.03, color, [0.19, height - 0.25, 0]);
+}
+
+/** 隨風擺動的旗幟 */
+function Flag({ at, color, height, still }: { at: Vec3; color: string; height: number; still: boolean }) {
+  const ref = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (ref.current && !still) ref.current.rotation.y = Math.sin(clock.elapsedTime * 1.8 + at[0] * 5) * 0.35;
+  });
+  return (
+    <group ref={ref} position={at}>
+      <Model geometry={model(`flag-${color}-${height}`, false, (k) => flag(k, color, height))} />
+    </group>
+  );
+}
+
+function DungeonModel({ status, still }: { status: QuestStatus; still: boolean }) {
+  const closed = status === "closed";
+  const flames = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (still) return;
+    flames.current?.children.forEach((f, i) => f.scale.set(1, 1 + Math.sin(clock.elapsedTime * 9 + i * 2) * 0.14, 1));
+  });
   return (
     <>
-      <Model geometry={model("house", closed, house)} />
-      {[-0.44, 0.44].map((x) => (
-        <mesh key={x} position={[x, 0.74, 0.59]}>
-          <boxGeometry args={[0.22, 0.26, 0.04]} />
-          <meshLambertMaterial color={closed ? GREY : "#ffe9a3"} emissive="#ffb84d" emissiveIntensity={closed ? 0 : 0.35} />
-        </mesh>
-      ))}
+      <Model geometry={model("dungeon", closed, dungeon)} />
+      {closed ? (
+        <Model geometry={model("portcullis", false, portcullis)} />
+      ) : (
+        <>
+          {/* 門內透出的火光 */}
+          <mesh position={[0, 0.46, 0.615]} scale={[0.27, 0.42, 1]}>
+            <circleGeometry args={[1, 28]} />
+            <meshLambertMaterial color="#e8894a" emissive="#ff9a3d" emissiveIntensity={0.45} />
+          </mesh>
+          <group ref={flames}>
+            {[-0.47, 0.47].map((x) => (
+              <mesh key={x} position={[x, 0.9, 0.8]}>
+                <coneGeometry args={[0.075, 0.24, 14]} />
+                <meshLambertMaterial color="#ffb53d" emissive="#ff8a1f" emissiveIntensity={0.75} />
+              </mesh>
+            ))}
+          </group>
+        </>
+      )}
+      {(status === "completed" || status === "perfect") && <Flag at={[-0.25, 1.35, -0.1]} color={status === "perfect" ? GOLD : TOY.orange} height={0.7} still={still} />}
     </>
   );
 }
 
-function mill(k: ToyKit) {
-  k.cyl(0.68, 0.74, 0.14, TOY.wall, [0, 0, 0], undefined, 32);
-  k.cyl(0.38, 0.58, 1.7, TOY.cream, [0, 0.1, 0], undefined, 32);
-  k.cyl(0.47, 0.49, 0.1, TOY.wall, [0, 1.76, 0], undefined, 32);
-  k.add(new THREE.SphereGeometry(0.46, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), TOY.green, [0, 1.84, 0], { s: [1, 1.15, 1] });
-  k.ball(0.08, TOY.gold, [0, 2.4, 0]);
-  k.box(0.34, 0.58, 0.1, TOY.darkWood, [0, 0.12, 0.53], { r: [-0.1, 0, 0] });
-  k.add(new THREE.CylinderGeometry(0.25, 0.25, 0.44, 20, 1, false, 0, Math.PI), TOY.orange, [0, 0.72, 0.5], { r: [0, 0, Math.PI / 2], s: [0.7, 1, 1] });
-  k.disc(0.13, 0.08, TOY.wood, [0, 1.18, 0.45]);
-  k.disc(0.09, 0.11, TOY.glass, [0, 1.18, 0.45]);
-}
+const WALL_BLOCKS = 16;
+const WALL_R = 0.76;
 
-function blades(k: ToyKit) {
-  k.cyl(0.1, 0.1, 0.34, TOY.darkWood, [0, -0.17, 0], { r: [Math.PI / 2, 0, 0] });
-  k.ball(0.12, TOY.gold, [0, 0, 0.17]);
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2;
-    const put = (x: number, y: number): Vec3 => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), 0.08];
-    const bar = (w: number, h: number, d: number, color: string, x: number, y: number) =>
-      k.add(new THREE.BoxGeometry(w, h, d), color, put(x, y), { r: [0, 0, a], shade: 0.05 });
-    bar(0.07, 1, 0.06, TOY.wood, 0, 0.55);
-    bar(0.27, 0.72, 0.035, "#fff8e6", 0.16, 0.66);
-    for (const y of [0.32, 0.66, 1]) bar(0.3, 0.045, 0.055, TOY.wood, 0.15, y);
+/** 圍成一圈的石牆，後高前低，正面是大門 */
+function arena(k: ToyKit) {
+  k.cyl(0.9, 0.95, 0.12, STONE.light, [0, 0, 0], undefined, 40);
+  k.cyl(0.68, 0.68, 0.03, SAND, [0, 0.11, 0], { shade: 0 }, 36);
+  for (let i = 1; i < WALL_BLOCKS; i++) {
+    const a = (i / WALL_BLOCKS) * Math.PI * 2;
+    const h = 0.4 + 0.34 * ((1 - Math.cos(a)) / 2);
+    k.at([Math.sin(a) * WALL_R, 0.1, Math.cos(a) * WALL_R], a, () => {
+      k.box(0.32, h, 0.22, "#ead9b6", [0, 0, 0]);
+      k.box(0.34, 0.08, 0.26, STONE.light, [0, h - 0.02, 0]);
+      if (i % 2) k.box(0.2, 0.12, 0.22, "#ead9b6", [0, h + 0.05, 0]);
+      else k.box(0.2, 0.28, 0.03, TOY.green, [0, h - 0.32, 0.12]);
+    });
+  }
+  // 大門
+  for (const x of [-0.27, 0.27]) {
+    k.cyl(0.09, 0.105, 0.8, "#ead9b6", [x, 0.1, WALL_R]);
+    k.cyl(0.12, 0.12, 0.07, STONE.light, [x, 0.88, WALL_R]);
+  }
+  k.box(0.76, 0.17, 0.2, TOY.green, [0, 0.94, WALL_R]);
+  // 門上的交叉雙劍盾牌
+  k.disc(0.19, 0.06, TOY.gold, [0, 1.04, WALL_R + 0.12]);
+  k.disc(0.15, 0.08, TOY.cream, [0, 1.04, WALL_R + 0.12]);
+  for (const s of [-1, 1]) {
+    k.add(new THREE.BoxGeometry(0.035, 0.25, 0.03), TOY.navy, [0, 1.04, WALL_R + 0.17], { r: [0, 0, s * 0.75], shade: 0 });
+    k.add(new THREE.BoxGeometry(0.09, 0.025, 0.035), TOY.orange, [s * 0.05, 0.99, WALL_R + 0.17], { r: [0, 0, s * 0.75], shade: 0 });
   }
 }
 
-function WindmillModel({ closed, still }: { closed: boolean; still: boolean }) {
-  const spin = useRef<THREE.Group>(null);
-  useFrame((_, dt) => {
-    if (spin.current && !still && !closed) spin.current.rotation.z -= Math.min(dt, 0.05) * 0.9;
+function slime(k: ToyKit) {
+  k.ball(0.23, SLIME, [0, 0.16, 0], { s: [1.1, 0.85, 1.1] });
+  k.ball(0.05, "#d9f7d6", [-0.09, 0.3, 0.09]);
+  for (const x of [-0.075, 0.075]) k.ball(0.03, TOY.hair, [x, 0.19, 0.235]);
+}
+
+/** 打贏後放在場中央的獎盃 */
+function trophy(k: ToyKit, color: string) {
+  k.box(0.3, 0.14, 0.3, STONE.light, [0, 0, 0]);
+  k.cyl(0.04, 0.09, 0.14, color, [0, 0.13, 0]);
+  k.cyl(0.16, 0.07, 0.22, color, [0, 0.26, 0], undefined, 24);
+  for (const x of [-0.17, 0.17]) k.add(new THREE.TorusGeometry(0.065, 0.02, 8, 16), color, [x, 0.38, 0]);
+}
+
+function ArenaModel({ status, still }: { status: QuestStatus; still: boolean }) {
+  const closed = status === "closed";
+  const hopper = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (!hopper.current || still) return;
+    const beat = Math.sin(clock.elapsedTime * 4);
+    hopper.current.position.y = 0.14 + Math.max(0, beat) * 0.2;
+    hopper.current.scale.set(1 - beat * 0.08, 1 + beat * 0.12, 1 - beat * 0.08);
   });
+  const won = status === "completed" || status === "perfect";
+  const cup = status === "perfect" ? GOLD : "#d3d9dd";
   return (
     <>
-      <Model geometry={model("mill", closed, mill)} />
-      <group ref={spin} position={[0, 1.72, 0.58]} rotation-z={0.4}>
-        <Model geometry={model("blades", closed, blades)} />
-      </group>
+      <Model geometry={model("arena", closed, arena)} />
+      {!closed && [1.1, 2.55, -2.55, -1.1].map((a, i) => (
+        <Flag key={a} at={[Math.sin(a) * WALL_R, 0.5, Math.cos(a) * WALL_R]} color={i % 2 ? TOY.orange : TOY.green} height={0.85} still={still} />
+      ))}
+      {won && (
+        <group position={[0, 0.13, 0]}>
+          <Model geometry={model(`trophy-${cup}`, false, (k) => trophy(k, cup))} />
+        </group>
+      )}
+      {!closed && !won && (
+        <group ref={hopper} position={[0, 0.14, 0]}>
+          <Model geometry={model("slime", false, slime)} />
+        </group>
+      )}
     </>
   );
 }
 
 export function QuestModel({ kind, line, status, mastery, still, charge }: CrystalProps & { kind: QuestKind }) {
-  const closed = status === "closed";
   if (kind === "upload") return <Crystal line={line} status={status} mastery={mastery} still={still} charge={charge} />;
-  return line === "main" ? <HouseModel closed={closed} /> : <WindmillModel closed={closed} still={still} />;
+  return line === "main" ? <DungeonModel status={status} still={still} /> : <ArenaModel status={status} still={still} />;
 }
 
 // ---------- 狀態標記（圓潤的小圖示） ----------
@@ -270,38 +371,48 @@ function Marker({ status }: { status: QuestStatus }) {
 
 // ---------- 建築＋石板 ----------
 
-const HEIGHT = { upload: { main: 2.55, side: 1.25 }, quiz: { main: 2.15, side: 2.75 } } as const;
+const HEIGHT = { upload: { main: 2.55, side: 1.25 }, quiz: { main: 2.35, side: 1.6 } } as const;
 const PAD_COLOR = { upload: CRYSTAL_COLOR, quiz: { main: TOY.orange, side: TOY.green } } as const;
 
 export function markerHeight({ quest, scale }: QuestSpot): number {
   return HEIGHT[quest.kind][quest.line] * scale + 0.3;
 }
 
-export function Building({ spot, world, still }: { spot: QuestSpot; world: IslandWorld; still: boolean }) {
-  const { quest } = spot;
+type SiteProps = {
+  place: Place;
+  world: IslandWorld;
+  still: boolean;
+  scale?: number;
+  padColor: string;
+  /** 平常的踏板亮度 */
+  padGlow: number;
+  markerTop: number;
+  /** 建築上方的標記；沒有就不顯示 */
+  marker: ReactNode;
+  /** 標記有正反面：一律面向鏡頭，不旋轉 */
+  markerFacesCamera: boolean;
+  children: ReactNode;
+};
+
+/** 可以走過去觸發的建築：本體、上方標記、小徑與踏板 */
+export function Site({ place, world, still, scale = 1, padColor, padGlow, markerTop, marker, markerFacesCamera, children }: SiteProps) {
   const body = useRef<THREE.Group>(null);
-  const marker = useRef<THREE.Group>(null);
+  const sign = useRef<THREE.Group>(null);
   const glow = useRef<THREE.MeshLambertMaterial>(null);
   const hovered = useRef(false);
-  const closed = quest.status === "closed";
-  const top = markerHeight(spot);
-  const padGlow = closed ? 0 : quest.kind === "upload" ? 0.35 : 0.08;
 
   useFrame(({ clock }, dt) => {
     const t = clock.elapsedTime;
     if (body.current) {
-      const target = spot.scale * (hovered.current ? 1.08 : 1);
+      const target = scale * (hovered.current ? 1.08 : 1);
       body.current.scale.setScalar(body.current.scale.x + (target - body.current.scale.x) * Math.min(1, dt * 10));
     }
-    if (marker.current) {
-      marker.current.position.y = top + (still ? 0 : Math.sin(t * 2.4 + spot.x) * 0.08);
-      // 有正反面的標記（勾勾、鎖頭）一律面向鏡頭，其他的旋轉
-      const flat = closed || quest.status === "completed" || still;
-      marker.current.rotation.y = flat ? world.camera.theta : t * 1.3;
+    if (sign.current) {
+      sign.current.position.y = markerTop + (still ? 0 : Math.sin(t * 2.4 + place.x) * 0.08);
+      sign.current.rotation.y = markerFacesCamera || still ? world.camera.theta : t * 1.3;
     }
     if (glow.current) {
-      const on = world.zone === quest.id || world.targetQuest === quest.id;
-      const target = on ? 0.9 : padGlow;
+      const target = world.zone === place.id || world.target === place.id ? 0.9 : padGlow;
       glow.current.emissiveIntensity += (target - glow.current.emissiveIntensity) * Math.min(1, dt * 8);
     }
   });
@@ -309,11 +420,11 @@ export function Building({ spot, world, still }: { spot: QuestSpot; world: Islan
   return (
     <group>
       <group
-        position={[spot.x, 0, spot.z]}
-        rotation-y={spot.rotation}
+        position={[place.x, 0, place.z]}
+        rotation-y={place.rotation}
         onClick={(e) => {
           e.stopPropagation();
-          if (e.delta <= 6) world.walkToQuest(quest.id);
+          if (e.delta <= 6) world.walkToPlace(place.id);
         }}
         onPointerOver={(e) => {
           e.stopPropagation();
@@ -325,31 +436,46 @@ export function Building({ spot, world, still }: { spot: QuestSpot; world: Islan
           document.body.style.cursor = "";
         }}
       >
-        <group ref={body} scale={spot.scale}>
-          <QuestModel kind={quest.kind} line={quest.line} status={quest.status} mastery={quest.mastery} still={still} charge={() => world.chargeOf(quest.id)} />
+        <group ref={body} scale={scale}>
+          {children}
         </group>
       </group>
-      <group ref={marker} position={[spot.x, top, spot.z]} rotation-y={spot.rotation}>
-        <Marker status={quest.status} />
+      <group ref={sign} position={[place.x, markerTop, place.z]} rotation-y={place.rotation}>
+        {marker}
       </group>
       {/* 建築前的小徑與觸發用的踏板 */}
-      <mesh position={[(spot.x + spot.pad.x) / 2, 0.012, (spot.z + spot.pad.z) / 2]} rotation={[-Math.PI / 2, 0, spot.rotation]} scale={[spot.radius + 0.3, spot.radius + 0.75, 1]} receiveShadow>
+      <mesh position={[(place.x + place.pad.x) / 2, 0.012, (place.z + place.pad.z) / 2]} rotation={[-Math.PI / 2, 0, place.rotation]} scale={[place.radius + 0.3, place.radius + 0.75, 1]} receiveShadow>
         <circleGeometry args={[1, 36]} />
         <meshLambertMaterial color={TOY.path} />
       </mesh>
-      <mesh position={[spot.pad.x, 0.035, spot.pad.z]} receiveShadow>
+      <mesh position={[place.pad.x, 0.035, place.pad.z]} receiveShadow>
         <cylinderGeometry args={[0.46, 0.5, 0.07, 32]} />
         <meshLambertMaterial color={TOY.wood} />
       </mesh>
-      <mesh position={[spot.pad.x, 0.06, spot.pad.z]} receiveShadow>
+      <mesh position={[place.pad.x, 0.06, place.pad.z]} receiveShadow>
         <cylinderGeometry args={[0.37, 0.39, 0.06, 32]} />
-        <meshLambertMaterial
-          ref={glow}
-          color={closed ? GREY : PAD_COLOR[quest.kind][quest.line]}
-          emissive={closed ? GREY : PAD_COLOR[quest.kind][quest.line]}
-          emissiveIntensity={padGlow}
-        />
+        <meshLambertMaterial ref={glow} color={padColor} emissive={padColor} emissiveIntensity={padGlow} />
       </mesh>
     </group>
+  );
+}
+
+export function Building({ spot, world, still }: { spot: QuestSpot; world: IslandWorld; still: boolean }) {
+  const { quest } = spot;
+  const closed = quest.status === "closed";
+  return (
+    <Site
+      place={spot}
+      world={world}
+      still={still}
+      scale={spot.scale}
+      padColor={closed ? GREY : PAD_COLOR[quest.kind][quest.line]}
+      padGlow={closed ? 0 : quest.kind === "upload" ? 0.35 : 0.08}
+      markerTop={markerHeight(spot)}
+      marker={<Marker status={quest.status} />}
+      markerFacesCamera={closed || quest.status === "completed"}
+    >
+      <QuestModel kind={quest.kind} line={quest.line} status={quest.status} mastery={quest.mastery} still={still} charge={() => world.chargeOf(quest.id)} />
+    </Site>
   );
 }

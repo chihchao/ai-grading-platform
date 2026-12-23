@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { STATUS_TEXT, islandRadius, questSpots, type IslandQuest, type QuestSpot } from "@/lib/island/layout";
+import { GUILD, STATUS_TEXT, islandRadius, questSpots, type IslandQuest, type Place, type QuestSpot } from "@/lib/island/layout";
 import { IslandWorld, type Direction } from "@/lib/island/world";
 import { Avatar, carryHeight } from "./avatar";
 import { Building, markerHeight } from "./buildings";
+import { GUILD_LABEL_HEIGHT, Guild } from "./guild";
 import { Celebration, type IslandCelebration } from "./celebration";
 import { Infusion, type IslandInfusion } from "./infusion";
 import { Joystick } from "./joystick";
@@ -15,7 +16,7 @@ import { useStill } from "./scene-host";
 import { SKY, type TimeOfDay } from "./palette";
 
 const FOV = 42;
-/** 任務面板在寬螢幕上的寬度（quest-panel.tsx 的 30rem） */
+/** 側邊面板在寬螢幕上的寬度（side-panel.tsx 的 30rem） */
 const PANEL_WIDTH = 480;
 
 const KEYS: Record<string, Direction> = {
@@ -23,10 +24,11 @@ const KEYS: Record<string, Direction> = {
   a: "left", arrowleft: "left", d: "right", arrowright: "right",
 };
 
+type LabelledPlace = Place & { labelHeight: number };
 type Labels = RefObject<Map<string, HTMLButtonElement>>;
 
 /** 每格依序：移動角色 → 擺鏡頭 → 更新標籤位置。放在場景最前面，讓其他元件讀到這一格的數值。 */
-function Director({ world, spots, radius, labels, panelOpen }: { world: IslandWorld; spots: QuestSpot[]; radius: number; labels: Labels; panelOpen: boolean }) {
+function Director({ world, places, radius, labels, panelOpen }: { world: IslandWorld; places: LabelledPlace[]; radius: number; labels: Labels; panelOpen: boolean }) {
   const size = useThree((s) => s.size);
   const ring = useRef<THREE.Mesh>(null);
   const v = useMemo(() => new THREE.Vector3(), []);
@@ -52,13 +54,13 @@ function Director({ world, spots, radius, labels, panelOpen }: { world: IslandWo
     camera.updateMatrixWorld();
 
     // 離角色近的標籤優先顯示，會重疊的先隱藏
-    const distance = (s: QuestSpot) =>
-      s.quest.id === world.targetQuest || s.quest.id === world.zone ? -1 : Math.hypot(s.x - world.player.x, s.z - world.player.z);
+    const distance = (s: Place) =>
+      s.id === world.target || s.id === world.zone ? -1 : Math.hypot(s.x - world.player.x, s.z - world.player.z);
     const placed: { x: number; y: number; w: number; h: number }[] = [];
-    for (const spot of [...spots].sort((a, b) => distance(a) - distance(b))) {
-      const el = labels.current.get(spot.quest.id);
+    for (const place of [...places].sort((a, b) => distance(a) - distance(b))) {
+      const el = labels.current.get(place.id);
       if (!el) continue;
-      v.set(spot.x, markerHeight(spot) + 0.6, spot.z).project(camera);
+      v.set(place.x, place.labelHeight, place.z).project(camera);
       const visible = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
       el.style.visibility = visible ? "visible" : "hidden";
       const x = ((v.x + 1) / 2) * size.width;
@@ -88,14 +90,14 @@ function Director({ world, spots, radius, labels, panelOpen }: { world: IslandWo
 }
 
 /** 角色被建築擋住時，讓建築變半透明；注入作品時也不能擋住目標水晶 */
-function useOcclusionFade(world: IslandWorld, spots: QuestSpot[]) {
+function useOcclusionFade(world: IslandWorld, places: Place[]) {
   const groups = useRef(new Map<string, THREE.Group>());
   useFrame((_, dt) => {
     const { player, camera, infusing } = world;
     const dx = Math.sin(camera.theta);
     const dz = Math.cos(camera.theta);
-    for (const spot of spots) {
-      const group = groups.current.get(spot.quest.id);
+    for (const spot of places) {
+      const group = groups.current.get(spot.id);
       if (!group) continue;
       const covers = (p: { x: number; z: number }, reach: number) => {
         const rx = spot.x - p.x;
@@ -103,7 +105,7 @@ function useOcclusionFade(world: IslandWorld, spots: QuestSpot[]) {
         const toward = rx * dx + rz * dz; // 朝鏡頭方向的距離
         return toward > 0.3 && toward < reach && Math.abs(rx * dz - rz * dx) < spot.radius + 0.35;
       };
-      const isTarget = infusing?.quest.id === spot.quest.id;
+      const isTarget = infusing?.id === spot.id;
       const hidden = !isTarget && (covers(player, 0.8 + spot.radius * 2.4) || (infusing !== null && covers(infusing, 5)));
       const target = hidden ? 0.35 : 1;
       const now = (group.userData.opacity as number | undefined) ?? 1;
@@ -124,19 +126,47 @@ function useOcclusionFade(world: IslandWorld, spots: QuestSpot[]) {
   return groups;
 }
 
-function Buildings({ world, spots, still }: { world: IslandWorld; spots: QuestSpot[]; still: boolean }) {
-  const groups = useOcclusionFade(world, spots);
-  return spots.map((spot) => (
-    <group
-      key={spot.quest.id}
-      ref={(g) => {
-        if (g) groups.current.set(spot.quest.id, g);
-        else groups.current.delete(spot.quest.id);
+function Buildings({ world, spots, places, guild, still }: { world: IslandWorld; spots: QuestSpot[]; places: Place[]; guild: GuildState | undefined; still: boolean }) {
+  const groups = useOcclusionFade(world, places);
+  const register = (id: string) => (g: THREE.Group | null) => {
+    if (g) groups.current.set(id, g);
+    else groups.current.delete(id);
+  };
+  return (
+    <>
+      {guild && (
+        <group ref={register(GUILD.id)}>
+          <Guild world={world} unread={guild.unread} still={still} />
+        </group>
+      )}
+      {spots.map((spot) => (
+        <group key={spot.id} ref={register(spot.id)}>
+          <Building spot={spot} world={world} still={still} />
+        </group>
+      ))}
+    </>
+  );
+}
+
+/** 冒險者公會；unread 是未讀公告的數量 */
+export type GuildState = { unread: number };
+
+/** 建築上方的名稱，位置由 Director 每格更新 */
+function Label({ id, labels, world, title, note, dim = false }: { id: string; labels: Labels; world: IslandWorld; title: string; note: string; dim?: boolean }) {
+  return (
+    <button
+      type="button"
+      ref={(el) => {
+        if (el) labels.current.set(id, el);
+        else labels.current.delete(id);
       }}
+      onClick={() => world.walkToPlace(id)}
+      className={`pointer-events-auto invisible absolute top-0 left-0 max-w-28 rounded-lg border border-line bg-surface/90 transition-opacity data-crowded:pointer-events-none data-crowded:opacity-0 focus-visible:z-10 focus-visible:opacity-100 px-2 py-0.5 text-center text-[11px] leading-snug text-ink shadow-card hover:border-accent focus-visible:outline-2 focus-visible:outline-accent sm:max-w-40 sm:text-xs ${dim ? "opacity-65" : ""}`}
     >
-      <Building spot={spot} world={world} still={still} />
-    </group>
-  ));
+      <span className="block truncate font-medium">{title}</span>
+      <span className="block text-[10px] text-ink-soft">{note}</span>
+    </button>
+  );
 }
 
 export type IslandSceneProps = {
@@ -153,20 +183,27 @@ export type IslandSceneProps = {
   infusion?: IslandInfusion | null;
   /** 場景可以播放注入動畫時呼叫；回傳取消登記 */
   onStage?: () => () => void;
+  /** 有給才會出現公會；走到門口時 onQuestEnter 收到的是 GUILD.id */
+  guild?: GuildState;
   onQuestEnter: (questId: string) => void;
   onQuestLeave: (questId: string) => void;
 };
 
-export default function IslandScene({ quests, email, level, time, panelOpen = false, celebration = null, infusion = null, onStage, onQuestEnter, onQuestLeave }: IslandSceneProps) {
+export default function IslandScene({ quests, email, level, time, panelOpen = false, celebration = null, infusion = null, onStage, guild, onQuestEnter, onQuestLeave }: IslandSceneProps) {
   const [world] = useState(() => new IslandWorld());
   const spots = useMemo(() => questSpots(quests), [quests]);
+  const hasGuild = guild !== undefined;
+  const places = useMemo<LabelledPlace[]>(
+    () => [...(hasGuild ? [{ ...GUILD, labelHeight: GUILD_LABEL_HEIGHT }] : []), ...spots.map((s) => ({ ...s, labelHeight: markerHeight(s) + 0.6 }))],
+    [spots, hasGuild],
+  );
   const radius = islandRadius(quests.length);
   const labels = useRef(new Map<string, HTMLButtonElement>());
   const stage = useRef<HTMLDivElement>(null);
   const still = useStill();
   const sky = SKY[time];
 
-  useEffect(() => world.setIsland(spots, radius), [world, spots, radius]);
+  useEffect(() => world.setIsland(places, radius), [world, places, radius]);
   useEffect(() => world.setHandlers(onQuestEnter, onQuestLeave), [world, onQuestEnter, onQuestLeave]);
 
   useEffect(() => (still ? undefined : onStage?.()), [still, onStage]);
@@ -239,7 +276,7 @@ export default function IslandScene({ quests, email, level, time, panelOpen = fa
     <div className="absolute inset-0 overflow-hidden">
       <div ref={stage} className="absolute inset-0 touch-none">
         <Canvas flat gl={{ stencil: true }} shadows="percentage" dpr={[1, 2]} camera={{ fov: FOV, near: 0.1, far: 120 }}>
-          <Director world={world} spots={spots} radius={radius} labels={labels} panelOpen={panelOpen} />
+          <Director world={world} places={places} radius={radius} labels={labels} panelOpen={panelOpen} />
           <color attach="background" args={[sky.background]} />
           <hemisphereLight args={[sky.hemi[0], sky.hemi[1], sky.hemiPower]} />
           <directionalLight
@@ -259,7 +296,7 @@ export default function IslandScene({ quests, email, level, time, panelOpen = fa
             shadow-camera-bottom={-radius - 1}
           />
           <Land radius={radius} questCount={quests.length} time={time} still={still} onGround={(p) => world.walkTo(p)} />
-          <Buildings world={world} spots={spots} still={still} />
+          <Buildings world={world} spots={spots} places={places} guild={guild} still={still} />
           <Avatar email={email} level={level} world={world} still={still} />
           {infusion && !still && <Infusion key={infusion.id} infusion={infusion} world={world} spots={spots} height={carryHeight(email, level)} />}
           {celebration && !still && <Celebration key={celebration.id} celebration={celebration} world={world} spots={spots} />}
@@ -267,22 +304,9 @@ export default function IslandScene({ quests, email, level, time, panelOpen = fa
       </div>
 
       <div className="pointer-events-none absolute inset-0 isolate overflow-hidden">
+        {guild && <Label id={GUILD.id} labels={labels} world={world} title="冒險者公會" note={guild.unread ? `${guild.unread} 則新公告` : "公告"} />}
         {quests.map((q) => (
-          <button
-            key={q.id}
-            type="button"
-            ref={(el) => {
-              if (el) labels.current.set(q.id, el);
-              else labels.current.delete(q.id);
-            }}
-            onClick={() => world.walkToQuest(q.id)}
-            className={`pointer-events-auto invisible absolute top-0 left-0 max-w-28 rounded-lg border border-line bg-surface/90 transition-opacity data-crowded:pointer-events-none data-crowded:opacity-0 focus-visible:z-10 focus-visible:opacity-100 px-2 py-0.5 text-center text-[11px] leading-snug text-ink shadow-card hover:border-accent focus-visible:outline-2 focus-visible:outline-accent sm:max-w-40 sm:text-xs ${q.status === "closed" ? "opacity-65" : ""}`}
-          >
-            <span className="block truncate font-medium">{q.title}</span>
-            <span className="block text-[10px] text-ink-soft">
-              {q.line === "main" ? "主線" : "支線"}・{STATUS_TEXT[q.status]}
-            </span>
-          </button>
+          <Label key={q.id} id={q.id} labels={labels} world={world} title={q.title} note={`${q.line === "main" ? "主線" : "支線"}・${STATUS_TEXT[q.status]}`} dim={q.status === "closed"} />
         ))}
       </div>
       <Joystick world={world} />
