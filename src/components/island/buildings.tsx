@@ -6,7 +6,7 @@ import * as THREE from "three";
 import type { QuestKind, QuestLine, QuestSpot, QuestStatus } from "@/lib/island/layout";
 import type { IslandWorld } from "@/lib/island/world";
 import { DIAMOND, LONG_CRYSTAL } from "./geometry";
-import { GOLD, GREY, TOY } from "./palette";
+import { CRYSTAL_COLOR, GOLD, GREY, TOY } from "./palette";
 import { ToyKit } from "./toy-kit";
 
 type Vec3 = [number, number, number];
@@ -50,11 +50,21 @@ function Model({ geometry }: { geometry: THREE.BufferGeometry }) {
 
 // ---------- 上傳型：水晶 ----------
 
-const CRYSTAL_COLOR: Record<QuestLine, string> = { main: "#4f9fe8", side: "#ee7fc0" };
-const GLOW: Record<QuestStatus, number> = { todo: 0.12, grading: 0.4, completed: 0.42, perfect: 0.35, closed: 0 };
+/** 還沒點亮的水晶顏色，仍看得出主線或支線 */
+const DIM: Record<QuestLine, string> = { main: "#6a87b0", side: "#ad86a3" };
+
+/** 水晶的顏色與發光：待挑戰最暗，有成績後依最高分比例變亮，滿分為金色 */
+function crystalLight(line: QuestLine, status: QuestStatus, mastery: number): { color: string; glow: number } {
+  if (status === "closed") return { color: GREY, glow: 0 };
+  if (status === "perfect") return { color: GOLD, glow: 0.35 };
+  // 有繳交就比待挑戰亮一截，低分也看得出成果
+  const light = status === "todo" ? 0 : 0.15 + 0.85 * mastery;
+  const color = `#${new THREE.Color(DIM[line]).lerp(new THREE.Color(CRYSTAL_COLOR[line]), light).getHexString()}`;
+  return { color, glow: 0.08 + 0.37 * light };
+}
 
 type Gem = { at: Vec3; tilt: Vec3; size: number };
-/** 主線：長菱形，尖底插在石座裡，旁邊兩顆小的 */
+/** 主線：長錐形，細的一端插在石座裡，旁邊兩顆小的 */
 const LONG_GEMS: Gem[] = [
   { at: [0, -0.12, 0], tilt: [0, 0, 0], size: 1.05 },
   { at: [0.36, -0.08, 0.2], tilt: [0.18, 0.3, -0.32], size: 0.44 },
@@ -74,14 +84,23 @@ function crystalBase(k: ToyKit, line: QuestLine) {
   k.ball(0.12, TOY.leafLight, [-r * 0.45, 0.08, -r * 0.95]);
 }
 
-function Crystal({ line, status, still }: { line: QuestLine; status: QuestStatus; still: boolean }) {
+type CrystalProps = {
+  line: QuestLine;
+  status: QuestStatus;
+  mastery: number;
+  still: boolean;
+  /** 注入作品時額外的亮度（0–1），每格讀取 */
+  charge: () => number;
+};
+
+function Crystal({ line, status, mastery, still, charge }: CrystalProps) {
   const group = useRef<THREE.Group>(null);
-  const color = status === "perfect" ? GOLD : status === "closed" ? GREY : CRYSTAL_COLOR[line];
+  const { color, glow } = crystalLight(line, status, mastery);
   const gems = line === "main" ? LONG_GEMS : DIAMOND_GEMS;
   useFrame(({ clock }) => {
-    const pulse = status === "grading" && !still ? Math.sin(clock.elapsedTime * 4) * 0.3 : 0;
+    const pulse = status === "grading" && !still ? (Math.sin(clock.elapsedTime * 4) + 1) * 0.3 : 0;
     group.current?.children.forEach((m) => {
-      ((m as THREE.Mesh).material as THREE.MeshLambertMaterial).emissiveIntensity = GLOW[status] + pulse;
+      ((m as THREE.Mesh).material as THREE.MeshLambertMaterial).emissiveIntensity = glow + pulse + charge() * 0.8;
     });
   });
   return (
@@ -90,7 +109,7 @@ function Crystal({ line, status, still }: { line: QuestLine; status: QuestStatus
       <group ref={group} position={[0, 0.1, 0]}>
         {gems.map((g, i) => (
           <mesh key={i} geometry={line === "main" ? LONG_CRYSTAL : DIAMOND} position={g.at} rotation={g.tilt} scale={g.size} castShadow>
-            <meshLambertMaterial color={color} emissive={color} emissiveIntensity={GLOW[status]} flatShading />
+            <meshLambertMaterial color={color} emissive={color} emissiveIntensity={glow} flatShading />
           </mesh>
         ))}
       </group>
@@ -172,9 +191,9 @@ function WindmillModel({ closed, still }: { closed: boolean; still: boolean }) {
   );
 }
 
-export function QuestModel({ kind, line, status, still }: { kind: QuestKind; line: QuestLine; status: QuestStatus; still: boolean }) {
+export function QuestModel({ kind, line, status, mastery, still, charge }: CrystalProps & { kind: QuestKind }) {
   const closed = status === "closed";
-  if (kind === "upload") return <Crystal line={line} status={status} still={still} />;
+  if (kind === "upload") return <Crystal line={line} status={status} mastery={mastery} still={still} charge={charge} />;
   return line === "main" ? <HouseModel closed={closed} /> : <WindmillModel closed={closed} still={still} />;
 }
 
@@ -251,7 +270,7 @@ function Marker({ status }: { status: QuestStatus }) {
 
 // ---------- 建築＋石板 ----------
 
-const HEIGHT = { upload: { main: 2.4, side: 1.25 }, quiz: { main: 2.15, side: 2.75 } } as const;
+const HEIGHT = { upload: { main: 2.55, side: 1.25 }, quiz: { main: 2.15, side: 2.75 } } as const;
 const PAD_COLOR = { upload: CRYSTAL_COLOR, quiz: { main: TOY.orange, side: TOY.green } } as const;
 
 export function markerHeight({ quest, scale }: QuestSpot): number {
@@ -307,7 +326,7 @@ export function Building({ spot, world, still }: { spot: QuestSpot; world: Islan
         }}
       >
         <group ref={body} scale={spot.scale}>
-          <QuestModel kind={quest.kind} line={quest.line} status={quest.status} still={still} />
+          <QuestModel kind={quest.kind} line={quest.line} status={quest.status} mastery={quest.mastery} still={still} charge={() => world.chargeOf(quest.id)} />
         </group>
       </group>
       <group ref={marker} position={[spot.x, top, spot.z]} rotation-y={spot.rotation}>

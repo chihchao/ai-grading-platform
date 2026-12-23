@@ -42,7 +42,7 @@ export function CourseView({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { celebration } = useGrading();
+  const { celebration, infusion, registerStage } = useGrading();
   const [view, setView] = useState(initialView);
   const [failed, setFailed] = useState(false);
   const [menuId, setMenuId] = useState<string | null>(null);
@@ -109,6 +109,8 @@ export function CourseView({
           time={night ? "night" : "day"}
           panelOpen={panelOpen}
           celebration={celebration}
+          infusion={infusion}
+          onStage={registerStage}
           onQuestEnter={openQuest}
           onQuestLeave={noop}
         />

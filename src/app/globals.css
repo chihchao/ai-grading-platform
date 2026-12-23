@@ -162,3 +162,19 @@ body {
     display: none;
   }
 }
+
+/* 水晶晶面圖：由前一次的亮度變到這次的亮度 */
+.crystal-facet {
+  opacity: var(--to);
+  animation: crystal-facet 0.7s var(--wait) ease-out backwards;
+}
+@keyframes crystal-facet {
+  from {
+    opacity: var(--from);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .crystal-facet {
+    animation: none;
+  }
+}

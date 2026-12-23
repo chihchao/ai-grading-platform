@@ -3,6 +3,7 @@
  * 課程頁、側邊面板與完整任務頁共用一份，學生走到哪裡都收得到結果（SPEC 5.5）。
  */
 import type { SubmissionRow } from "@/lib/data";
+import type { CrystalResult } from "@/lib/crystal";
 import type { ProfileDiff } from "@/lib/rpg";
 
 export type TrackedSubmission = { id: string; courseId: string; assignmentId: string; title: string };
@@ -11,10 +12,13 @@ export type SubmissionSnapshot = Pick<
   "status" | "ai_score" | "mentor_comment" | "error_message" | "graded_at"
 >;
 
+/** 結算畫面的資料：進度變化與水晶晶面圖 */
+export type ResultDiff = ProfileDiff & { crystal: CrystalResult | null };
+
 export type TrackedItem = TrackedSubmission & {
   settled: boolean;
   row: SubmissionSnapshot | null;
-  diff: ProfileDiff | null;
+  diff: ResultDiff | null;
   /** 完成時使用者正在打字：只顯示小提示，不跳出視窗 */
   quiet: boolean;
 };
@@ -30,7 +34,7 @@ export type TrackerAction =
   | { type: "track"; submissions: TrackedSubmission[] }
   | { type: "watch"; submission: TrackedSubmission }
   | { type: "progress"; id: string; row: SubmissionSnapshot }
-  | { type: "settle"; id: string; row: SubmissionSnapshot; diff: ProfileDiff | null; quiet: boolean }
+  | { type: "settle"; id: string; row: SubmissionSnapshot; diff: ResultDiff | null; quiet: boolean }
   | { type: "show"; id: string }
   | { type: "regrade"; id: string }
   | { type: "close"; id: string };

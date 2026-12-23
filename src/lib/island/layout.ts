@@ -20,6 +20,8 @@ export type IslandQuest = {
   line: QuestLine;
   difficulty: number;
   status: QuestStatus;
+  /** 最高分占滿分的比例（0–1），還沒有成績時為 0；決定水晶的亮度 */
+  mastery: number;
 };
 
 export type Point = { x: number; z: number };

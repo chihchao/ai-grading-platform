@@ -5,9 +5,10 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { STATUS_TEXT, islandRadius, questSpots, type IslandQuest, type QuestSpot } from "@/lib/island/layout";
 import { IslandWorld, type Direction } from "@/lib/island/world";
-import { Avatar } from "./avatar";
+import { Avatar, carryHeight } from "./avatar";
 import { Building, markerHeight } from "./buildings";
 import { Celebration, type IslandCelebration } from "./celebration";
+import { Infusion, type IslandInfusion } from "./infusion";
 import { Joystick } from "./joystick";
 import { Land } from "./land";
 import { useStill } from "./scene-host";
@@ -39,7 +40,7 @@ function Director({ world, spots, radius, labels, panelOpen }: { world: IslandWo
     const wide = size.width >= 640;
     const k = Math.min(1, dt * 6);
     shift.current.x += ((panelOpen && wide ? PANEL_WIDTH / 2 : 0) - shift.current.x) * k;
-    shift.current.y += ((panelOpen && !wide ? size.height * 0.33 : 0) - shift.current.y) * k;
+    shift.current.y += ((panelOpen && !wide && !world.infusing ? size.height * 0.33 : 0) - shift.current.y) * k;
     (camera as THREE.PerspectiveCamera).setViewOffset(size.width, size.height, shift.current.x, shift.current.y, size.width, size.height);
     const c = world.camera;
     camera.position.set(
@@ -86,21 +87,24 @@ function Director({ world, spots, radius, labels, panelOpen }: { world: IslandWo
   );
 }
 
-/** 角色被建築擋住時，讓建築變半透明 */
+/** 角色被建築擋住時，讓建築變半透明；注入作品時也不能擋住目標水晶 */
 function useOcclusionFade(world: IslandWorld, spots: QuestSpot[]) {
   const groups = useRef(new Map<string, THREE.Group>());
   useFrame((_, dt) => {
-    const { player, camera } = world;
+    const { player, camera, infusing } = world;
     const dx = Math.sin(camera.theta);
     const dz = Math.cos(camera.theta);
     for (const spot of spots) {
       const group = groups.current.get(spot.quest.id);
       if (!group) continue;
-      const rx = spot.x - player.x;
-      const rz = spot.z - player.z;
-      const toward = rx * dx + rz * dz; // 朝鏡頭方向的距離
-      const aside = Math.abs(rx * dz - rz * dx);
-      const hidden = toward > 0.3 && toward < 0.8 + spot.radius * 2.4 && aside < spot.radius + 0.35;
+      const covers = (p: { x: number; z: number }, reach: number) => {
+        const rx = spot.x - p.x;
+        const rz = spot.z - p.z;
+        const toward = rx * dx + rz * dz; // 朝鏡頭方向的距離
+        return toward > 0.3 && toward < reach && Math.abs(rx * dz - rz * dx) < spot.radius + 0.35;
+      };
+      const isTarget = infusing?.quest.id === spot.quest.id;
+      const hidden = !isTarget && (covers(player, 0.8 + spot.radius * 2.4) || (infusing !== null && covers(infusing, 5)));
       const target = hidden ? 0.35 : 1;
       const now = (group.userData.opacity as number | undefined) ?? 1;
       if (now === target) continue;
@@ -145,11 +149,15 @@ export type IslandSceneProps = {
   panelOpen?: boolean;
   /** 換成新的 id 時播放一次慶祝 */
   celebration?: IslandCelebration | null;
+  /** 剛繳交的任務：播放作品注入水晶的動畫 */
+  infusion?: IslandInfusion | null;
+  /** 場景可以播放注入動畫時呼叫；回傳取消登記 */
+  onStage?: () => () => void;
   onQuestEnter: (questId: string) => void;
   onQuestLeave: (questId: string) => void;
 };
 
-export default function IslandScene({ quests, email, level, time, panelOpen = false, celebration = null, onQuestEnter, onQuestLeave }: IslandSceneProps) {
+export default function IslandScene({ quests, email, level, time, panelOpen = false, celebration = null, infusion = null, onStage, onQuestEnter, onQuestLeave }: IslandSceneProps) {
   const [world] = useState(() => new IslandWorld());
   const spots = useMemo(() => questSpots(quests), [quests]);
   const radius = islandRadius(quests.length);
@@ -160,6 +168,8 @@ export default function IslandScene({ quests, email, level, time, panelOpen = fa
 
   useEffect(() => world.setIsland(spots, radius), [world, spots, radius]);
   useEffect(() => world.setHandlers(onQuestEnter, onQuestLeave), [world, onQuestEnter, onQuestLeave]);
+
+  useEffect(() => (still ? undefined : onStage?.()), [still, onStage]);
 
   // 鍵盤移動
   useEffect(() => {
@@ -251,6 +261,7 @@ export default function IslandScene({ quests, email, level, time, panelOpen = fa
           <Land radius={radius} questCount={quests.length} time={time} still={still} onGround={(p) => world.walkTo(p)} />
           <Buildings world={world} spots={spots} still={still} />
           <Avatar email={email} level={level} world={world} still={still} />
+          {infusion && !still && <Infusion key={infusion.id} infusion={infusion} world={world} spots={spots} height={carryHeight(email, level)} />}
           {celebration && !still && <Celebration key={celebration.id} celebration={celebration} world={world} spots={spots} />}
         </Canvas>
       </div>

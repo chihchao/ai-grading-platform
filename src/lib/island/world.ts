@@ -19,12 +19,16 @@ export function lerpAngle(a: number, b: number, k: number): number {
 }
 
 export class IslandWorld {
-  readonly player = { x: 0, z: 0, facing: 0, moving: false, walkPhase: 0, jump: 0, cheer: 0 };
+  readonly player = { x: 0, z: 0, facing: 0, moving: false, walkPhase: 0, jump: 0, cheer: 0, lift: 0 };
   readonly camera = { theta: 0.35, phi: 0.98, radius: 13, x: 0, z: 0 };
   /** 點地面時顯示的目標圈；life 由 1 降到 0 */
   readonly marker = { x: 0, z: 0, life: 0 };
   zone: string | null = null;
   targetQuest: string | null = null;
+  /** 正在注入作品的任務，與水晶吸收的程度（0–1）；結束後慢慢退去 */
+  infusing: QuestSpot | null = null;
+  private charge = 0;
+  private charged: string | null = null;
 
   private onEnter: (questId: string) => void = () => {};
   private onLeave: (questId: string) => void = () => {};
@@ -120,8 +124,32 @@ export class IslandWorld {
     this.player.cheer = seconds;
   }
 
+  /** 舉起作品注入任務水晶：角色面向水晶，鏡頭拉近並同時照到兩者，結束後回到原本的距離 */
+  infuse(questId: string) {
+    this.stop();
+    this.infusing = this.spots.find((s) => s.quest.id === questId) ?? null;
+    this.charged = questId;
+    this.charge = 0;
+  }
+
+  /** 水晶已吸收的程度（0–1） */
+  absorb(amount: number) {
+    this.charge = amount;
+  }
+
+  endInfusion() {
+    this.infusing = null;
+  }
+
+  /** 這顆水晶因注入而增加的亮度（0–1） */
+  chargeOf(questId: string): number {
+    return this.charged === questId ? this.charge : 0;
+  }
+
   update(dt: number) {
-    const { player } = this;
+    const { player, infusing } = this;
+    player.lift += (Number(infusing !== null) - player.lift) * ease(10, dt);
+    if (!infusing) this.charge = Math.max(0, this.charge - dt * 0.8);
     const dir = this.steer();
     const mag = Math.hypot(dir.x, dir.z);
     player.moving = mag > 0.01;
@@ -141,6 +169,10 @@ export class IslandWorld {
       }
     } else {
       this.idle += dt;
+      if (infusing) {
+        this.idle = 0;
+        player.facing = lerpAngle(player.facing, Math.atan2(infusing.x - player.x, infusing.z - player.z), ease(10, dt));
+      }
       if (this.idle > 2.5) player.facing = lerpAngle(player.facing, this.camera.theta, ease(2, dt)); // 閒置時看鏡頭
     }
     player.jump = Math.max(0, player.jump - dt);
@@ -213,11 +245,13 @@ export class IslandWorld {
   }
 
   private updateCamera(dt: number) {
-    const { camera, goal, player } = this;
+    const { camera, goal, player, infusing } = this;
+    const target = infusing ? { x: (player.x + infusing.x) / 2, z: (player.z + infusing.z) / 2 } : player;
+    const radius = infusing ? Math.hypot(player.x - infusing.x, player.z - infusing.z) * 1.6 + 5.5 : goal.radius;
     camera.theta += (goal.theta - camera.theta) * ease(6, dt);
     camera.phi += (goal.phi - camera.phi) * ease(6, dt);
-    camera.radius += (goal.radius - camera.radius) * ease(6, dt);
-    camera.x += (player.x - camera.x) * ease(5, dt);
-    camera.z += (player.z - camera.z) * ease(5, dt);
+    camera.radius += (radius - camera.radius) * ease(6, dt);
+    camera.x += (target.x - camera.x) * ease(5, dt);
+    camera.z += (target.z - camera.z) * ease(5, dt);
   }
 }
