@@ -26,22 +26,23 @@ export type IslandQuest = {
 
 export type Point = { x: number; z: number };
 export type Obstacle = Point & { r: number };
-export type QuestSpot = {
-  quest: IslandQuest;
-  x: number;
-  z: number;
-  /** 面向中央廣場的角度 */
+/** 走到踏板就會觸發的建築 */
+export type Place = Point & {
+  id: string;
+  /** 正面的方向 */
   rotation: number;
-  scale: number;
   radius: number;
   pad: Point;
 };
+/** 任務建築，正面朝向中央廣場 */
+export type QuestSpot = Place & { quest: IslandQuest; scale: number };
 
 export const AVATAR_R = 0.4;
 /** 這個數量以內島嶼大小不變 */
 export const BASE_CAPACITY = 15;
 
-const PLAZA_R = 2.7;
+/** 中央廣場的半徑，要容得下冒險者公會與四周的走道 */
+export const PLAZA_R = 3.9;
 const SLOT_AREA = 2.75;
 const GOLDEN_ANGLE = 2.39996;
 const EDGE = 1.7;
@@ -65,7 +66,7 @@ export const walkRadius = (islandR: number) => islandR - SHORE;
 
 const FOOTPRINT: Record<QuestKind, Record<QuestLine, number>> = {
   upload: { main: 0.7, side: 0.6 },
-  quiz: { main: 0.85, side: 0.68 },
+  quiz: { main: 0.85, side: 0.85 },
 };
 
 /** quests 的順序就是位置順序，呼叫端要給固定的順序（例如建立時間） */
@@ -76,9 +77,19 @@ export function questSpots(quests: IslandQuest[]): QuestSpot[] {
     const radius = FOOTPRINT[quest.kind][quest.line] * scale;
     const len = Math.hypot(x, z);
     const k = (len - radius - AVATAR_R - 0.15) / len;
-    return { quest, x, z, rotation: Math.atan2(-x, -z), scale, radius, pad: { x: x * k, z: z * k } };
+    return { id: quest.id, quest, x, z, rotation: Math.atan2(-x, -z), scale, radius, pad: { x: x * k, z: z * k } };
   });
 }
+
+const GUILD_R = 1.35;
+/** 公會正面朝向鏡頭的初始方向，剛好在前幾個任務位置的空檔 */
+const GUILD_TURN = 0.35;
+const inFrontOfGuild = (distance: number): Point => ({ x: Math.sin(GUILD_TURN) * distance, z: Math.cos(GUILD_TURN) * distance });
+
+/** 冒險者公會：全島一座，固定在廣場中央 */
+export const GUILD: Place = { id: "guild", x: 0, z: 0, rotation: GUILD_TURN, radius: GUILD_R, pad: inFrontOfGuild(GUILD_R + AVATAR_R + 0.15) };
+/** 角色進島時站的位置：公會門前，還沒踩到踏板 */
+export const START = inFrontOfGuild(2.8);
 
 export type Decoration = Point & { type: "tree" | "rock" | "flower"; size: number; turn: number; tone: number };
 

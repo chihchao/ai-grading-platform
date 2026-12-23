@@ -207,6 +207,62 @@ select pg_temp.act_as(:B1, 'student1@gmail.com');
 select pg_temp.check((select count(*) from public.platform_settings) = 0, '學生看不到平台設定');
 select pg_temp.as_service();
 
+-- ---------- 公告 ----------
+select pg_temp.act_as(:A2, 'teacher2@school.edu');
+insert into public.announcements (course_id, title, body, assignment_id, created_by)
+values (:'course_id', '期中考範圍', '第一到三章', :'asg_id', :A2) returning id as ann_id \gset
+select pg_temp.check((select count(*) from public.announcements) = 1, '協同教師可以發布公告');
+select pg_temp.check_fails(
+  format($$insert into public.announcements (course_id, title, created_by) values (%L, 'x', %L)$$, :'course_id', :A1),
+  '不能用別人的名義發布公告'
+);
+select pg_temp.check_fails(
+  format($$insert into public.announcements (course_id, title, created_by) values (%L, 'x', %L)$$, :'course2', :A2),
+  '不能在別人的課程發布公告'
+);
+select pg_temp.check_fails(
+  format($$insert into public.announcements (course_id, title, created_by, created_at) values (%L, 'x', %L, now() + interval '1 day')$$, :'course_id', :A2),
+  '不能自訂公告的發布時間'
+);
+select pg_temp.act_as(:A1, 'admin@school.edu');
+select pg_temp.check_fails(
+  format($$insert into public.announcements (course_id, title, created_by, assignment_id) values (%L, 'x', %L, %L)$$, :'course2', :A1, :'asg_id'),
+  '公告不能連到其他課程的任務'
+);
+
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select title from public.announcements) = '期中考範圍', '學生看得到公告');
+select pg_temp.check_fails(
+  format($$insert into public.announcements (course_id, title, created_by) values (%L, 'x', %L)$$, :'course_id', :B1),
+  '學生不能發布公告'
+);
+update public.announcements set title = 'hack';
+delete from public.announcements;
+select pg_temp.check((select title from public.announcements) = '期中考範圍', '學生不能修改或刪除公告');
+select public.mark_announcements_read(:'course_id', now() + interval '1 day');
+select pg_temp.check((select announcements_read_at <= now() from public.course_members where course_id = :'course_id'), '已讀時間不會超過現在');
+select public.mark_announcements_read(:'course_id', now() - interval '1 day');
+select pg_temp.check((select announcements_read_at > now() - interval '1 hour' from public.course_members where course_id = :'course_id'), '已讀時間不會倒退');
+select pg_temp.check((select announcements_read_at is null from public.course_members where course_id = :'course2'), '已讀只影響該門課');
+select pg_temp.check_fails($$update public.course_members set announcements_read_at = null$$, '學生不能直接改成員資料');
+
+select pg_temp.act_as(:B2, 'student2@gmail.com');
+select pg_temp.check((select announcements_read_at is null from public.course_members where course_id = :'course_id'), '別人已讀不影響自己');
+select pg_temp.check_fails(format($$select public.mark_announcements_read(%L, now())$$, :'course2'), '不是成員不能標記已讀');
+
+select pg_temp.act_as(:A1, 'admin@school.edu');
+update public.courses set archived_at = now() where id = :'course_id';
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check((select count(*) from public.announcements) = 0, '封存後學生看不到公告');
+select pg_temp.act_as(:A1, 'admin@school.edu');
+update public.courses set archived_at = null where id = :'course_id';
+
+select pg_temp.as_service();
+insert into public.assignments (course_id, title) values (:'course_id', '暫時的任務') returning id as tmp_asg \gset
+update public.announcements set assignment_id = :'tmp_asg' where id = :'ann_id';
+delete from public.assignments where id = :'tmp_asg';
+select pg_temp.check((select assignment_id is null and course_id = :'course_id' from public.announcements where id = :'ann_id'), '任務刪除後公告保留，只拿掉連結');
+
 -- ---------- 未登入 ----------
 grant execute on all functions in schema pg_temp to anon;
 do $$ begin execute 'grant usage on schema ' || pg_my_temp_schema()::regnamespace || ' to anon'; end $$;
@@ -214,6 +270,8 @@ set role anon;
 select pg_temp.check_fails($$select * from public.courses$$, '未登入者讀不到課程');
 select pg_temp.check_fails($$select public.join_course('ZZZZZZ')$$, '未登入者不能呼叫函式');
 select pg_temp.check_fails($$select * from public.platform_settings$$, '未登入者讀不到平台設定');
+select pg_temp.check_fails($$select * from public.announcements$$, '未登入者讀不到公告');
+select pg_temp.check_fails($$select public.mark_announcements_read(gen_random_uuid(), now())$$, '未登入者不能標記已讀');
 reset role;
 
 \echo 'ALL RLS TESTS PASSED'

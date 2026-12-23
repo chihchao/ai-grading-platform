@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCourseContext } from "@/lib/auth";
-import { getAssignments, getLeaderboard, getMyProfile, getMySubmissions, gradingSubmissions } from "@/lib/data";
+import { getAnnouncements, getAssignments, getLeaderboard, getMyProfile, getMySubmissions, gradingSubmissions } from "@/lib/data";
 import { recoverAndKick } from "@/lib/grading/queue";
 import { toIslandQuests } from "@/lib/island/quests";
 import { VIEW_COOKIE } from "@/lib/island/view";
@@ -21,17 +21,19 @@ async function CourseHome({ params }: { params: Promise<{ courseId: string }> })
   if (!ctx) notFound();
   await recoverAndKick();
 
-  const [assignments, profile, mySubs, leaderboard, cookieStore] = await Promise.all([
+  const [assignments, profile, mySubs, leaderboard, announcements, cookieStore] = await Promise.all([
     getAssignments(courseId),
     getMyProfile(courseId, ctx.user.id),
     getMySubmissions(courseId, ctx.user.id),
     ctx.course.leaderboard_enabled ? getLeaderboard(courseId, ctx.user.id) : Promise.resolve(null),
+    getAnnouncements(courseId, ctx.user.id),
     cookies(),
   ]);
 
   const questList = <QuestList courseId={courseId} assignments={assignments} submissions={mySubs} profile={profile} />;
   const nicknameEditor = <NicknameEditor courseId={courseId} nickname={ctx.nickname} />;
   const ranking = leaderboard && <Leaderboard rows={leaderboard} />;
+  const unread = announcements.unread.length;
   const manageLink = ctx.isTeacher && (
     <Link href={`/courses/${courseId}/manage`} className="btn-primary px-3 py-1.5">
       教師後台
@@ -48,6 +50,7 @@ async function CourseHome({ params }: { params: Promise<{ courseId: string }> })
         quests={toIslandQuests(assignments, profile.quests, mySubs)}
         email={ctx.user.email}
         level={profile.level}
+        unread={unread}
         manageLink={manageLink}
         status={
           <>
@@ -83,6 +86,14 @@ async function CourseHome({ params }: { params: Promise<{ courseId: string }> })
           </div>
         }
       >
+        <Link href={`/courses/${courseId}/guild`} scroll={false} className="card flex items-center gap-3 p-4 transition hover:border-accent">
+          <span aria-hidden className="text-2xl">🏰</span>
+          <span className="min-w-0 flex-1">
+            <span className="heading block text-lg">冒險者公會</span>
+            <span className="block truncate text-sm text-ink-soft">{announcements.items[0]?.title ?? "佈告欄上還沒有公告"}</span>
+          </span>
+          {unread > 0 && <span className="chip shrink-0 bg-bad-soft text-bad">{unread} 則新公告</span>}
+        </Link>
         <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
           {questList}
           <aside className="space-y-6">

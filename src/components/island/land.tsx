@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
-import { decorations, type Point } from "@/lib/island/layout";
+import { PLAZA_R, decorations, type Point } from "@/lib/island/layout";
 import { seeded } from "@/lib/island/random";
 import { blob, flowers, islandBase, tree } from "./nature";
 import { TOY, type TimeOfDay } from "./palette";
@@ -23,8 +23,7 @@ function buildLand(radius: number, questCount: number) {
   const rnd = seeded(41);
   islandBase(k, radius, PHASE, HEIGHT, rnd);
   // 中央廣場
-  k.add(blob(1.75, 2.4, [{ offset: -0.05, y: 0.03 }, { offset: 0, y: 0 }], 48), TOY.path, undefined, { shade: 0 });
-  k.cyl(0.95, 1, 0.04, TOY.wall, [0, 0.01, 0], { shade: 0 }, 32);
+  k.add(blob(PLAZA_R - 0.95, 2.4, [{ offset: -0.05, y: 0.03 }, { offset: 0, y: 0 }], 48), TOY.path, undefined, { shade: 0 });
   for (const d of decorations(questCount)) {
     if (d.type === "tree") tree(k, [d.x, 0, d.z], d.size * 1.15, d.tone);
     else if (d.type === "flower") flowers(k, [d.x, 0, d.z], d.turn, PETALS[Math.floor(d.tone * PETALS.length)], d.size * 1.25);

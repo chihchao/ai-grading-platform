@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
-import type { IslandQuest } from "@/lib/island/layout";
+import { GUILD, type IslandQuest } from "@/lib/island/layout";
 import { useGrading } from "@/components/grading-provider";
 import { SceneBoundary, useNight, useSceneKey, useSupports3d } from "@/components/island/scene-host";
 import { rememberView, type CourseViewMode } from "@/lib/island/view";
@@ -23,6 +23,7 @@ export function CourseView({
   level,
   status,
   menus,
+  unread,
   manageLink,
   header,
   children,
@@ -35,6 +36,8 @@ export function CourseView({
   /** 島嶼左上角的角色狀態 */
   status: ReactNode;
   menus: IslandMenu[];
+  /** 未讀公告的數量 */
+  unread: number;
   manageLink: ReactNode;
   /** 2D 課程頁的標題與內容 */
   header: ReactNode;
@@ -52,18 +55,19 @@ export function CourseView({
   const sceneKey = useSceneKey();
 
   const base = `/courses/${courseId}`;
-  const panelOpen = pathname.startsWith(`${base}/quests/`);
-  const inQuest = useRef(false);
+  const guildOpen = pathname === `${base}/guild`;
+  const panelOpen = guildOpen || pathname.startsWith(`${base}/quests/`);
+  const inPanel = useRef(false);
   useEffect(() => {
-    inQuest.current = panelOpen;
+    inPanel.current = panelOpen;
   }, [panelOpen]);
 
-  const openQuest = useCallback(
+  const openPlace = useCallback(
     (id: string) => {
       setMenuId(null);
-      const href = `${base}/quests/${id}`;
-      // 已有任務開著就直接換掉，按一次上一頁就回到島上
-      if (inQuest.current) router.replace(href, { scroll: false });
+      const href = id === GUILD.id ? `${base}/guild` : `${base}/quests/${id}`;
+      // 已有面板開著就直接換掉，按一次上一頁就回到島上
+      if (inPanel.current) router.replace(href, { scroll: false });
       else router.push(href, { scroll: false });
     },
     [router, base],
@@ -111,7 +115,8 @@ export function CourseView({
           celebration={celebration}
           infusion={infusion}
           onStage={registerStage}
-          onQuestEnter={openQuest}
+          guild={{ unread }}
+          onQuestEnter={openPlace}
           onQuestLeave={noop}
         />
       </SceneBoundary>
@@ -119,6 +124,15 @@ export function CourseView({
       <div className="pointer-events-none absolute inset-3 z-20 flex flex-col items-start gap-2">
         <div className="card pointer-events-auto w-52 px-4 py-2.5 sm:w-64">{status}</div>
         <nav aria-label="島嶼選單" className={`pointer-events-auto flex flex-wrap gap-2 ${panelOpen ? "max-sm:hidden" : ""}`}>
+          <button type="button" aria-expanded={guildOpen} className={`btn-ghost px-3 py-1.5 ${guildOpen ? "border-accent" : ""}`} onClick={() => openPlace(GUILD.id)}>
+            <span aria-hidden>🏰</span>
+            公會
+            {unread > 0 && (
+              <span className="chip bg-bad px-1.5 text-white" aria-label={`${unread} 則新公告`}>
+                {unread}
+              </span>
+            )}
+          </button>
           {menus.map((m) => (
             <button
               key={m.id}
