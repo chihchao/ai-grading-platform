@@ -1,6 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { effectiveScore } from "@/lib/score";
+import { useLayoutEffect, useRef } from "react";
 import { isWorthCelebrating, type TrackedItem } from "@/lib/grading/tracker";
 import { CrystalChart } from "./crystal-chart";
 import { ConfettiRain } from "./confetti-rain";
@@ -10,16 +11,12 @@ export function ResultDialog({
   item,
   onClose,
   onDetails,
-  onRegrade,
 }: {
   item: TrackedItem;
   onClose: () => void;
   onDetails: () => void;
-  onRegrade: () => Promise<boolean>;
 }) {
   const { row: sub, diff, settled: done } = item;
-  const [regrading, setRegrading] = useState(false);
-  const [regradeFailed, setRegradeFailed] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   // 離開頁面時 Next 只是把它藏起來，要自己關掉才不會擋住別頁
@@ -63,19 +60,7 @@ export function ResultDialog({
               評分失敗
             </h2>
             <p className="mt-2 text-sm text-ink-soft">{sub.error_message || "AI 評分時發生錯誤。"}</p>
-            {regradeFailed && <p className="mt-2 text-sm text-bad">無法重新評分，請稍後再試。</p>}
-            <button
-              type="button"
-              className="btn-primary mt-4"
-              disabled={regrading}
-              onClick={async () => {
-                setRegrading(true);
-                setRegradeFailed(!(await onRegrade()));
-                setRegrading(false);
-              }}
-            >
-              {regrading ? "送出中…" : "重新評分"}
-            </button>
+            <p className="mt-2 text-sm">這次不計入成績，請重新繳交一次。</p>
           </>
         )}
 
@@ -83,7 +68,7 @@ export function ResultDialog({
           <>
             <p className="text-sm text-ink-soft">任務結算</p>
             <h2 id="grading-title" className="heading emboss mt-1 text-5xl text-accent">
-              {Number(sub.ai_score)} 分
+              {effectiveScore(sub)} 分
             </h2>
             {diff && (
               <div className="mt-4 space-y-3">
@@ -133,7 +118,7 @@ export function ResultDialog({
           </button>
           {done && (
             <button type="button" className="btn-primary flex-1" onClick={onDetails}>
-              查看完整回饋
+              {sub?.status === "FAILED" ? "前往重新繳交" : "查看完整回饋"}
             </button>
           )}
         </div>

@@ -45,7 +45,7 @@ async function gradeOne(sub: SubmissionRow) {
       .order("created_at"),
   ]);
   if (!assignment || !course) throw new Error("找不到任務或課程設定");
-  if (sub.files_deleted && (files?.length ?? 0) > 0) throw new Error("繳交檔案已被教師刪除，無法重新評分");
+  if (sub.files_deleted && (files?.length ?? 0) > 0) throw new Error("繳交檔案已刪除，無法評分");
 
   const gradingFiles: GradingFile[] = [];
   for (const f of files ?? []) {
@@ -81,7 +81,8 @@ async function gradeOne(sub: SubmissionRow) {
     files: gradingFiles,
   });
 
-  const { error } = await db
+  const hasFiles = gradingFiles.length > 0;
+  const { data: saved, error } = await db
     .from("submissions")
     .update({
       status: "GRADED",
@@ -94,10 +95,14 @@ async function gradeOne(sub: SubmissionRow) {
       model_used: result.modelUsed,
       error_message: null,
       graded_at: new Date().toISOString(),
+      // 和分數一起寫入：畫面從這一刻起就不再提供下載，不會有人開到刪到一半的檔案
+      ...(hasFiles && { files_deleted: true, files_purge_pending: true }),
     })
     .eq("id", sub.id)
-    .eq("status", "GRADING");
+    .eq("status", "GRADING")
+    .select("id");
   if (error) throw new Error(`寫入評分結果失敗：${error.message}`);
+  if (hasFiles && saved?.length) await purgeFiles([sub.id]);
 }
 
 /**
@@ -140,21 +145,54 @@ export async function processQueue(): Promise<void> {
           console.warn("[grading] transient error, requeued", sub.id, message);
           return;
         }
-        // 一般錯誤：自動重試一次，仍失敗就標為 FAILED，讓學生或教師按「重新評分」
+        // 一般錯誤：自動重試一次，仍失敗就標為 FAILED 並刪檔，由學生重新繳交
         const retry = sub.auto_retry_count < 1;
-        await db
+        const { data: updated } = await db
           .from("submissions")
           .update(
             retry
               ? { status: "PENDING", auto_retry_count: sub.auto_retry_count + 1, queued_at: new Date().toISOString() }
-              : { status: "FAILED", error_message: message.slice(0, 500) },
+              : { status: "FAILED", error_message: message.slice(0, 500), files_deleted: true, files_purge_pending: true },
           )
-          .eq("id", sub.id);
+          .eq("id", sub.id)
+          .eq("status", "GRADING")
+          .select("id");
+        if (!retry && updated?.length) await purgeFiles([sub.id]);
         console.error("[grading] failed", sub.id, message);
         break;
       }
     }
   }
+}
+
+/**
+ * 刪除已標記 files_purge_pending 的繳交在 Storage 裡的檔案，檔名等紀錄保留。
+ * 失敗只記錄不拋出（評分結果已經寫入，不能因此再評一次），標記會留著，由 sweepFiles 再試。
+ */
+export async function purgeFiles(submissionIds: string[]) {
+  if (!submissionIds.length) return;
+  const db = createAdminClient();
+  try {
+    const { data: files, error } = await db.from("submission_files").select("storage_path").in("submission_id", submissionIds);
+    if (error) throw error;
+    const paths = files.map((f) => f.storage_path);
+    if (paths.length) {
+      const { error: rmError } = await db.storage.from(STORAGE_BUCKET).remove(paths);
+      if (rmError) throw rmError;
+    }
+    const { error: doneError } = await db.from("submissions").update({ files_purge_pending: false }).in("id", submissionIds);
+    if (doneError) throw doneError;
+  } catch (err) {
+    console.error("[grading] purge files failed", submissionIds.length, err instanceof Error ? err.message : err);
+  }
+}
+
+/** 補刪上次沒刪成的檔案，以及評分逾時而失敗的檔案 */
+async function sweepFiles() {
+  const db = createAdminClient();
+  const { data: pending, error } = await db.from("submissions").select("id").eq("files_purge_pending", true).limit(100);
+  if (error) return console.error("[grading] list pending purges failed", error.message);
+  await purgeFiles((pending ?? []).map((s) => s.id));
 }
 
 /** 刪除上傳到一半就放棄的草稿。先刪 Storage 檔案再刪紀錄，避免留下找不到主人的檔案。 */
@@ -189,7 +227,7 @@ export function kickQueue() {
 }
 
 /**
- * 卡住偵測（SPEC 3.3）：載入頁面時呼叫。GRADING 超過 5 分鐘改為 FAILED；
+ * 卡住偵測（SPEC 3.3）：載入頁面時呼叫。GRADING 超過 5 分鐘先放回佇列一次，再逾時才改為 FAILED；
  * 仍有 PENDING 就在背景重新啟動佇列。Vercel Hobby 的排程一天只能跑一次，所以不靠排程。
  */
 export async function recoverAndKick() {
@@ -200,5 +238,12 @@ export async function recoverAndKick() {
     return;
   }
   if ((pending as number) > 0) kickQueue();
+  after(async () => {
+    try {
+      await sweepFiles();
+    } catch (err) {
+      console.error("[grading] sweep files failed", err);
+    }
+  });
   await discardDrafts({ olderThan: new Date(Date.now() - 24 * 60 * 60 * 1000) });
 }

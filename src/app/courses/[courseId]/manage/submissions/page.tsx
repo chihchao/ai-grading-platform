@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getCourseContext } from "@/lib/auth";
 import { getAssignments, SUBMISSION_COLUMNS, type SubmissionRow } from "@/lib/data";
 import { recoverAndKick } from "@/lib/grading/queue";
+import { effectiveScore } from "@/lib/score";
 import { createClient } from "@/lib/supabase/server";
 import { StatusChip } from "@/components/status-chip";
 import { PageLoading } from "@/components/page-loading";
@@ -113,7 +114,8 @@ async function SubmissionsAdmin({
                       <StatusChip status={s.status} />
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums">
-                      {s.ai_score === null ? "—" : `${Number(s.ai_score)} / ${Number(a?.max_score ?? 0)}`}
+                      {effectiveScore(s) === null ? "—" : `${effectiveScore(s)} / ${Number(a?.max_score ?? 0)}`}
+                      {s.teacher_score !== null && <div className="text-xs text-ink-soft">教師改分</div>}
                     </td>
                     <td className="px-4 py-2 text-ink-soft">{new Date(s.submitted_at).toLocaleString("zh-TW")}</td>
                   </tr>

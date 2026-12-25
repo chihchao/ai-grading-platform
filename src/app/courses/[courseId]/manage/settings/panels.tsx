@@ -115,7 +115,7 @@ export function ArchivePanel({ courseId, archived, filesDeleted }: { courseId: s
       {archived ? (
         <>
           <p className="mt-2 text-sm text-ink-soft">
-            課程已封存，學生看不到這門課。{filesDeleted && "繳交檔案已刪除，這門課的繳交不能再重新評分。"}
+            課程已封存，學生看不到這門課。{filesDeleted && "繳交檔案已刪除。"}
           </p>
           <div className="mt-3">
             <ActionButton action={() => setArchived(courseId, false)} onDone={() => router.refresh()}>
@@ -131,7 +131,7 @@ export function ArchivePanel({ courseId, archived, filesDeleted }: { courseId: s
           <label className="mt-3 flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-0.5 size-4 accent-[var(--bad)]" checked={deleteFiles} onChange={(e) => setDeleteFiles(e.target.checked)} />
             <span>
-              同時<b>刪除所有繳交檔案</b>以釋出空間。分數與 AI 回饋等文字紀錄會保留，但之後<b>無法重新評分</b>，且無法復原。
+              同時<b>刪除還留著的繳交檔案</b>（等待評分的，以及舊的繳交；其他檔案評分後就已刪除）。分數與 AI 回饋等文字紀錄會保留。<b>檔案刪除後無法復原</b>，等待評分的繳交會評分失敗。
             </span>
           </label>
           <div className="mt-3">

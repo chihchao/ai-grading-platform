@@ -12,7 +12,7 @@ const FREE_STORAGE_BYTES = 1024 ** 3; // Supabase 免費版 1GB（SPEC 1）
 async function sumBytes(courseId?: string) {
   const admin = createAdminClient();
   const rows = await selectAll<{ size_bytes: number }>((from, to) => {
-    const q = admin.from("submission_files").select("size_bytes").order("id").range(from, to);
+    const q = admin.from("submission_files").select("size_bytes, submissions!inner(files_deleted)").eq("submissions.files_deleted", false).order("id").range(from, to);
     return courseId ? q.eq("course_id", courseId) : q;
   });
   return rows.reduce((total, r) => total + r.size_bytes, 0);
@@ -36,7 +36,7 @@ async function Settings({ params }: { params: Promise<{ courseId: string }> }) {
       <section className="card p-5">
         <h2 className="heading text-lg">💾 儲存空間</h2>
         <p className="mt-2 text-sm">
-          這門課的繳交檔案：<b>{formatBytes(courseBytes)}</b>
+          這門課尚未刪除的繳交檔案：<b>{formatBytes(courseBytes)}</b>
         </p>
         <p className="mt-1 text-sm">
           全平台：<b>{formatBytes(platformBytes)}</b> / 1 GB（Supabase 免費版）

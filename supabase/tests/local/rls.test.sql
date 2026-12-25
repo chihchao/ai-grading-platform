@@ -127,6 +127,7 @@ select pg_temp.check((select count(*) from public.submission_files) = 1, '學生
 select pg_temp.check((select count(*) from storage.objects) = 1, 'Storage：學生只讀得到自己的檔案');
 select pg_temp.check((select count(*) from public.quiz_questions) = 0, '學生讀不到測驗題目與正確答案');
 select pg_temp.check_fails($$update public.submissions set ai_score = 100$$, '學生更新分數會直接被拒絕');
+select pg_temp.check_fails($$update public.submissions set teacher_score = 100$$, '學生不能寫入教師分數');
 select pg_temp.check_fails($$select * from public.course_graded_submissions('00000000-0000-0000-0000-000000000000')$$, '學生不能呼叫跨學生的成績函式');
 select pg_temp.check_fails($$select * from public.claim_next_submission(1)$$, '學生不能操作評分佇列');
 update public.courses set name = 'hack';
@@ -140,6 +141,26 @@ select pg_temp.act_as(:A2, 'teacher2@school.edu');
 select pg_temp.check((select count(*) from public.submissions) = 2, '教師讀得到全班繳交');
 select pg_temp.check((select count(*) from storage.objects) = 2, 'Storage：教師讀得到全班檔案');
 select pg_temp.check((select count(*) from public.profiles) = 4, '教師看得到學生 email');
+
+select pg_temp.check_fails($$update public.submissions set teacher_score = 100$$, '教師改分只能經由伺服器，不能直接寫資料表');
+
+-- ---------- 教師改分 ----------
+select pg_temp.as_service();
+select pg_temp.check_fails(format($$update public.submissions set teacher_score = -1 where id = %L$$, :'b1_sub'), '教師分數不能是負數');
+update public.submissions set teacher_score = 0 where id = :'b1_sub';
+select pg_temp.check((select ai_score from public.course_graded_submissions(:'course_id') where user_id = :B1) = 0, '成績彙整採計教師分數（包括 0 分）');
+select pg_temp.check((select ai_score from public.course_graded_submissions(:'course_id') where user_id = :B2) = 90, '沒有改分時採計 AI 分數');
+update public.submissions set teacher_score = null where id = :'b1_sub';
+select pg_temp.check((select ai_score from public.course_graded_submissions(:'course_id') where user_id = :B1) = 60, '還原後採計 AI 分數');
+
+-- ---------- 評分逾時 ----------
+update public.submissions set status = 'GRADING', grading_started_at = now() - interval '6 minutes' where id = :'b1_sub';
+select pg_temp.check(public.recover_stale_submissions() = 1, '第一次逾時自動放回佇列');
+select pg_temp.check((select status = 'PENDING' and not files_deleted from public.submissions where id = :'b1_sub'), '放回佇列時檔案還留著');
+update public.submissions set status = 'GRADING', grading_started_at = now() - interval '6 minutes' where id = :'b1_sub';
+select public.recover_stale_submissions();
+select pg_temp.check((select status = 'FAILED' and files_deleted and files_purge_pending from public.submissions where id = :'b1_sub'), '再次逾時就失敗並標記刪檔');
+update public.submissions set status = 'GRADED', files_deleted = false, files_purge_pending = false where id = :'b1_sub';
 
 -- ---------- 封存 ----------
 select pg_temp.act_as(:A1, 'admin@school.edu');
@@ -190,9 +211,9 @@ select pg_temp.check((select count(*) from public.claim_next_submission(1)) = 1,
 select pg_temp.check((select user_id from public.submissions where status = 'GRADING') = :B1, '佇列：先進先出');
 select pg_temp.check((select count(*) from public.claim_next_submission(1)) = 0, '佇列：達到併發上限就不再領');
 select pg_temp.check((select count(*) from public.claim_next_submission(2)) = 1, '佇列：上限提高後可再領');
-update public.submissions set grading_started_at = now() - interval '6 minutes' where user_id = :B1 and attempt_number = 2;
+update public.submissions set grading_started_at = now() - interval '6 minutes', auto_retry_count = 1 where user_id = :B1 and attempt_number = 2;
 select pg_temp.check(public.recover_stale_submissions() = 0, '卡住偵測回傳排隊數量');
-select pg_temp.check((select status from public.submissions where user_id = :B1 and attempt_number = 2) = 'FAILED', '卡住超過 5 分鐘改為 FAILED');
+select pg_temp.check((select status from public.submissions where user_id = :B1 and attempt_number = 2) = 'FAILED', '已重試過又卡住超過 5 分鐘改為 FAILED');
 
 -- ---------- 平台設定 ----------
 update public.platform_settings set grading_model = 'gemini-test';

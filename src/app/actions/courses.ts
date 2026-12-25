@@ -165,7 +165,7 @@ async function deleteCourseFiles(courseId: string): Promise<ActionResult> {
     const { error: rmError } = await admin.storage.from(STORAGE_BUCKET).remove(paths.slice(i, i + 500));
     if (rmError) return fail("刪除部分檔案失敗，請再試一次");
   }
-  await admin.from("submissions").update({ files_deleted: true }).eq("course_id", courseId);
+  await admin.from("submissions").update({ files_deleted: true, files_purge_pending: false }).eq("course_id", courseId);
   await admin.from("courses").update({ files_deleted_at: new Date().toISOString() }).eq("id", courseId);
   return ok();
 }

@@ -16,9 +16,9 @@ import {
 } from "@/lib/files";
 import { crystalResult } from "@/lib/crystal";
 import type { ResultDiff } from "@/lib/grading/tracker";
-import { computePlayerProfile, diffProfiles } from "@/lib/rpg";
+import { computePlayerProfile, diffProfiles, xpForScore } from "@/lib/rpg";
 import { getAssignments, toRpgAssignment, toRpgAttempt, SUBMISSION_COLUMNS, type SubmissionRow } from "@/lib/data";
-import { fail, ok, type ActionResult } from "./result";
+import { dbError, fail, ok, type ActionResult } from "./result";
 
 const prepareSchema = z.object({
   courseId: z.uuid(),
@@ -193,37 +193,85 @@ export async function finalizeSubmission(submissionId: string): Promise<ActionRe
   return ok();
 }
 
-/** 重新評分：學生只能重評自己失敗的繳交；教師可重評課程內任何繳交（SPEC 3.3） */
-export async function regradeSubmission(submissionId: string): Promise<ActionResult> {
-  if (!z.uuid().safeParse(submissionId).success) return fail("繳交紀錄不存在");
+/** 改分共用的檢查：只有該課程教師可以改，回傳繳交與任務的計分設定 */
+async function loadForTeacher(submissionId: string) {
   const user = await requireUser();
   const supabase = await createClient();
   const { data: sub } = await supabase
     .from("submissions")
-    .select("id, course_id, user_id, status, files_deleted")
+    .select("id, course_id, status, ai_score, graded_at, assignments(max_score, xp_reward)")
     .eq("id", submissionId)
     .maybeSingle();
-  if (!sub) return fail("繳交紀錄不存在");
+  if (!sub) return null;
   const ctx = await getCourseContext(sub.course_id);
-  if (!ctx) return fail("權限不足");
-  const isOwnFailed = sub.user_id === user.id && sub.status === "FAILED";
-  if (!ctx.isTeacher && !isOwnFailed) return fail("只有評分失敗的繳交可以重新評分");
-  if (sub.status === "PENDING" || sub.status === "GRADING") return fail("這份繳交正在評分中");
-  if (sub.files_deleted) {
-    const { count } = await supabase
-      .from("submission_files")
-      .select("id", { count: "exact", head: true })
-      .eq("submission_id", submissionId);
-    if ((count ?? 0) > 0) return fail("繳交檔案已刪除，無法重新評分");
-  }
+  const assignment = sub.assignments as unknown as { max_score: number; xp_reward: number } | null;
+  if (!ctx?.isTeacher || !assignment) return null;
+  return {
+    user,
+    sub,
+    scoring: { maxScore: Number(assignment.max_score), xpReward: assignment.xp_reward },
+  };
+}
 
-  const admin = createAdminClient();
-  await admin
+const teacherScoreSchema = z.object({
+  submissionId: z.uuid("繳交紀錄不存在"),
+  score: z.number("請輸入分數").min(0, "分數不能小於 0"),
+  comment: z.string().trim().max(2000, "說明最多 2,000 字"),
+});
+
+/** 教師手動改分（SPEC 3.5）：已評分或評分失敗的繳交都可以；AI 原分數保留 */
+export async function setTeacherScore(input: z.input<typeof teacherScoreSchema>): Promise<ActionResult> {
+  const parsed = teacherScoreSchema.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0].message);
+  const { submissionId, comment } = parsed.data;
+  const score = Math.round(parsed.data.score * 10) / 10;
+  const loaded = await loadForTeacher(submissionId);
+  if (!loaded) return fail("找不到繳交紀錄，或權限不足");
+  const { user, sub, scoring } = loaded;
+  if (score > scoring.maxScore) return fail(`分數不能超過滿分 ${scoring.maxScore} 分`);
+  if (sub.status !== "GRADED" && sub.status !== "FAILED") return fail("這份繳交正在評分中，完成後才能改分");
+
+  const now = new Date().toISOString();
+  const { data: saved, error } = await createAdminClient()
     .from("submissions")
-    .update({ status: "PENDING", auto_retry_count: 0, error_message: null, queued_at: new Date().toISOString() })
+    .update({
+      status: "GRADED",
+      teacher_score: score,
+      teacher_comment: comment,
+      teacher_graded_by: user.id,
+      teacher_graded_at: now,
+      xp_earned: xpForScore(scoring, score),
+      error_message: null,
+      graded_at: sub.status === "GRADED" ? sub.graded_at : now,
+    })
     .eq("id", submissionId)
-    .in("status", ["GRADED", "FAILED"]);
-  kickQueue();
+    .eq("status", sub.status)
+    .select("id");
+  if (error) return fail(dbError(error));
+  if (!saved.length) return fail("這份繳交的狀態剛剛變了，請重新整理後再試");
+  refresh();
+  return ok();
+}
+
+/** 還原成 AI 分數；AI 沒有評出分數的繳交不能還原 */
+export async function clearTeacherScore(submissionId: string): Promise<ActionResult> {
+  if (!z.uuid().safeParse(submissionId).success) return fail("繳交紀錄不存在");
+  const loaded = await loadForTeacher(submissionId);
+  if (!loaded) return fail("找不到繳交紀錄，或權限不足");
+  const { sub, scoring } = loaded;
+  if (sub.status !== "GRADED" || sub.ai_score === null) return fail("這份繳交沒有 AI 分數可以還原");
+  const { error } = await createAdminClient()
+    .from("submissions")
+    .update({
+      teacher_score: null,
+      teacher_comment: "",
+      teacher_graded_by: null,
+      teacher_graded_at: null,
+      xp_earned: xpForScore(scoring, Number(sub.ai_score)),
+    })
+    .eq("id", submissionId)
+    .eq("status", "GRADED");
+  if (error) return fail(dbError(error));
   refresh();
   return ok();
 }
@@ -246,7 +294,7 @@ export async function getResultDiff(submissionId: string): Promise<ActionResult<
     getAssignments(sub.course_id),
     supabase
       .from("submissions")
-      .select("id, assignment_id, attempt_number, ai_score, competency_results")
+      .select("id, assignment_id, attempt_number, ai_score, teacher_score, competency_results")
       .eq("course_id", sub.course_id)
       .eq("user_id", user.id)
       .eq("status", "GRADED"),

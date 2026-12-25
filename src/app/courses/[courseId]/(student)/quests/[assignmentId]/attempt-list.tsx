@@ -1,9 +1,9 @@
 import { toRpgAttempt, type SubmissionRow } from "@/lib/data";
 import { countedAttempts } from "@/lib/rpg";
 import { formatBytes } from "@/lib/files";
+import { effectiveScore } from "@/lib/score";
 import { StatusChip } from "@/components/status-chip";
 import { FileLink } from "@/components/file-link";
-import { RegradeButton } from "@/components/regrade-button";
 
 type FileRow = { submission_id: string; storage_path: string; original_name: string; size_bytes: number };
 
@@ -42,9 +42,17 @@ export function AttemptList({
               {s.status === "GRADED" && (
                 <div className="mt-3 space-y-3">
                   <p className="heading text-3xl text-accent">
-                    {Number(s.ai_score)} <span className="text-base text-ink-soft">/ {maxScore} 分</span>
+                    {effectiveScore(s)} <span className="text-base text-ink-soft">/ {maxScore} 分</span>
                     <span className="ml-3 text-base text-good">+{s.xp_earned ?? 0} XP</span>
                   </p>
+                  {s.teacher_score !== null && (
+                    <div className="rounded-xl bg-info-soft p-3 text-sm leading-relaxed">
+                      <p className="font-medium">
+                        ✏️ 教師改分{s.ai_score !== null && <span className="font-normal text-ink-soft">（AI 原評 {Number(s.ai_score)} 分）</span>}
+                      </p>
+                      {s.teacher_comment && <p className="mt-1 whitespace-pre-wrap">{s.teacher_comment}</p>}
+                    </div>
+                  )}
                   {s.mentor_comment && <blockquote className="rounded-xl bg-accent-soft/60 p-3 text-sm leading-relaxed">🧙 {s.mentor_comment}</blockquote>}
                   {s.ai_feedback && (
                     <div>
@@ -79,9 +87,9 @@ export function AttemptList({
               )}
 
               {s.status === "FAILED" && (
-                <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-bad-soft p-3 text-sm text-bad">
-                  <span className="flex-1">{s.error_message || "評分失敗"}</span>
-                  {!s.files_deleted && <RegradeButton submissionId={s.id} />}
+                <div className="mt-3 rounded-xl bg-bad-soft p-3 text-sm text-bad">
+                  <p>{s.error_message || "評分失敗"}</p>
+                  <p className="mt-1">{isTeacher ? "這次不計入成績。可以請學生重新繳交，或直接給分。" : "這次不計入成績，請重新繳交一次。"}</p>
                 </div>
               )}
 
@@ -103,6 +111,7 @@ export function AttemptList({
                           <span className="text-xs text-ink-soft">{formatBytes(f.size_bytes)}</span>
                         </li>
                       ))}
+                      {s.files_deleted && <li className="text-xs text-ink-soft">原始檔案已刪除，只保留檔名。</li>}
                     </ul>
                   )}
                 </details>

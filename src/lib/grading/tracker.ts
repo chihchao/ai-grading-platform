@@ -9,7 +9,7 @@ import type { ProfileDiff } from "@/lib/rpg";
 export type TrackedSubmission = { id: string; courseId: string; assignmentId: string; title: string };
 export type SubmissionSnapshot = Pick<
   SubmissionRow,
-  "status" | "ai_score" | "mentor_comment" | "error_message" | "graded_at"
+  "status" | "ai_score" | "teacher_score" | "mentor_comment" | "error_message" | "graded_at"
 >;
 
 /** 結算畫面的資料：進度變化與水晶晶面圖 */
@@ -36,7 +36,6 @@ export type TrackerAction =
   | { type: "progress"; id: string; row: SubmissionSnapshot }
   | { type: "settle"; id: string; row: SubmissionSnapshot; diff: ResultDiff | null; quiet: boolean }
   | { type: "show"; id: string }
-  | { type: "regrade"; id: string }
   | { type: "close"; id: string };
 
 export const EMPTY_TRACKER: TrackerState = { items: {}, open: null, seen: {} };
@@ -63,7 +62,6 @@ export function trackerReducer(state: TrackerState, action: TrackerAction): Trac
       return {
         ...state,
         items: { ...state.items, [action.id]: { ...item, row: action.row } },
-        seen: omit(state.seen, action.id), // 又在評分了，之後的結果是新的
       };
     }
     case "settle": {
@@ -81,11 +79,6 @@ export function trackerReducer(state: TrackerState, action: TrackerAction): Trac
     }
     case "show":
       return state.items[action.id] ? { ...state, open: action.id } : state;
-    case "regrade": {
-      const item = state.items[action.id];
-      if (!item) return state;
-      return { ...state, items: { ...state.items, [action.id]: waiting(item) }, seen: omit(state.seen, action.id) };
-    }
     case "close": {
       const item = state.items[action.id];
       const done = item?.settled && item.row;

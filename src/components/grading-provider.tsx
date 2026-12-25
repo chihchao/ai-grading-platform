@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { getResultDiff, getSubmission, regradeSubmission } from "@/app/actions/submissions";
+import { getResultDiff, getSubmission } from "@/app/actions/submissions";
 import {
   EMPTY_TRACKER,
   isSettled,
@@ -19,7 +19,6 @@ import { ResultDialog } from "./result-dialog";
 export type GradingApi = {
   get: (id: string) => Promise<SubmissionSnapshot | null>;
   diff: (id: string) => Promise<ResultDiff | null>;
-  regrade: (id: string) => Promise<boolean>;
   /** 狀態可能有變時呼叫 onChange；回傳取消訂閱 */
   subscribe: (id: string, onChange: () => void) => () => void;
 };
@@ -30,7 +29,6 @@ const liveApi: GradingApi = {
     const r = await getResultDiff(id);
     return r.ok ? r.data : null;
   },
-  regrade: async (id) => (await regradeSubmission(id)).ok,
   subscribe(id, onChange) {
     const supabase = createClient();
     let cancelled = false;
@@ -211,11 +209,6 @@ export function GradingProvider({ children, api = liveApi }: { children: ReactNo
             close(open);
             const href = `/courses/${open.courseId}/quests/${open.assignmentId}`;
             if (location.pathname !== href) router.push(href, { scroll: false });
-          }}
-          onRegrade={async () => {
-            const accepted = await api.regrade(open.id).catch(() => false);
-            if (accepted) dispatch({ type: "regrade", id: open.id });
-            return accepted;
           }}
         />
       )}
