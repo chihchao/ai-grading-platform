@@ -61,6 +61,7 @@ const fakeApi: GradingApi = {
     return {
       status: done ? (failed ? "FAILED" : "GRADED") : "GRADING",
       ai_score: done && !failed ? 95 : null,
+      teacher_score: null,
       mentor_comment: done && !failed ? "寫得很清楚，邊界情況也有想到！" : null,
       error_message: done && failed ? "AI 暫時忙碌" : null,
       graded_at: done ? "done" : null,
@@ -75,10 +76,6 @@ const fakeApi: GradingApi = {
     newBadges: [],
     crystal: fakeCrystal(id),
   }),
-  regrade: async (id) => {
-    startedAt.delete(id);
-    return true;
-  },
   subscribe: (_, onChange) => {
     const timer = setInterval(onChange, 1000);
     return () => clearInterval(timer);

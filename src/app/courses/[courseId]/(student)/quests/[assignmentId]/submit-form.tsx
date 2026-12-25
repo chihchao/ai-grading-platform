@@ -153,6 +153,7 @@ export function SubmitForm({
         <p className="mt-2 text-xs text-ink-soft">
           PDF、圖片（PNG、JPEG、WebP）、純文字與程式碼檔（含 .ipynb）。單檔 10MB，最多 {MAX_FILES} 個。Office 檔請先另存成 PDF。
         </p>
+        <p className="mt-1 text-xs text-ink-soft">評分結束後，平台會刪除上傳的檔案，請自行保留原檔。</p>
       </div>
 
       {files.length > 0 && (

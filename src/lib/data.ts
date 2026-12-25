@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { TrackedSubmission } from "@/lib/grading/tracker";
 import { sortAnnouncements, unreadIds, type Announcement } from "@/lib/announcements";
 import { TALK_PAGE_SIZE, type TalkPost, type TalkReply } from "@/lib/guild-talk";
+import { effectiveScore } from "@/lib/score";
 import { selectAll } from "@/lib/supabase/select-all";
 import {
   computeLeaderboard,
@@ -50,12 +51,15 @@ export type SubmissionRow = {
   model_used: string | null;
   error_message: string | null;
   files_deleted: boolean;
+  teacher_score: number | null;
+  teacher_comment: string;
+  teacher_graded_at: string | null;
   submitted_at: string;
   graded_at: string | null;
 };
 
 export const SUBMISSION_COLUMNS =
-  "id, assignment_id, course_id, user_id, attempt_number, text_content, status, ai_score, ai_reasoning, ai_feedback, competency_results, mentor_comment, xp_earned, model_used, error_message, files_deleted, submitted_at, graded_at";
+  "id, assignment_id, course_id, user_id, attempt_number, text_content, status, ai_score, ai_reasoning, ai_feedback, competency_results, mentor_comment, xp_earned, model_used, error_message, files_deleted, teacher_score, teacher_comment, teacher_graded_at, submitted_at, graded_at";
 
 export function toRpgAssignment(a: Pick<AssignmentRow, "id" | "max_score" | "xp_reward" | "is_active" | "competencies">): RpgAssignment {
   return {
@@ -67,12 +71,12 @@ export function toRpgAssignment(a: Pick<AssignmentRow, "id" | "max_score" | "xp_
   };
 }
 
-export function toRpgAttempt(s: Pick<SubmissionRow, "id" | "assignment_id" | "attempt_number" | "ai_score" | "competency_results">): RpgAttempt {
+export function toRpgAttempt(s: Pick<SubmissionRow, "id" | "assignment_id" | "attempt_number" | "ai_score" | "teacher_score" | "competency_results">): RpgAttempt {
   return {
     id: s.id,
     assignmentId: s.assignment_id,
     attemptNumber: s.attempt_number,
-    score: s.ai_score === null ? null : Number(s.ai_score),
+    score: effectiveScore(s),
     competencyResults: s.competency_results ?? [],
   };
 }
@@ -204,6 +208,7 @@ type GradedRow = {
   removed: boolean;
   assignment_id: string | null;
   attempt_number: number | null;
+  /** 實際採計的分數（教師改分優先），由 course_graded_submissions 算好 */
   ai_score: number | null;
   competency_results: CompetencyResult[] | null;
 };

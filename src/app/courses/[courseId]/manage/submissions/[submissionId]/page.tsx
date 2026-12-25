@@ -5,7 +5,7 @@ import { getCourseContext } from "@/lib/auth";
 import { getAssignments, SUBMISSION_COLUMNS, type SubmissionRow } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { PageLoading } from "@/components/page-loading";
-import { RegradeButton } from "@/components/regrade-button";
+import { TeacherScoreForm } from "@/components/teacher-score-form";
 import { AttemptList } from "@/app/courses/[courseId]/(student)/quests/[assignmentId]/attempt-list";
 
 async function Detail({ params }: { params: Promise<{ courseId: string; submissionId: string }> }) {
@@ -23,7 +23,9 @@ async function Detail({ params }: { params: Promise<{ courseId: string; submissi
   ]);
   const assignment = assignments.find((a) => a.id === sub.assignment_id);
   const m = member as unknown as { nickname: string; profiles: { email: string } | null } | null;
-  const canRegrade = (sub.status === "GRADED" || sub.status === "FAILED") && !(sub.files_deleted && (files?.length ?? 0) > 0);
+  const settled = sub.status === "GRADED" || sub.status === "FAILED";
+  const filesGone = sub.files_deleted && (files?.length ?? 0) > 0;
+  const maxScore = Number(assignment?.max_score ?? 100);
 
   return (
     <div className="space-y-4">
@@ -37,12 +39,18 @@ async function Detail({ params }: { params: Promise<{ courseId: string; submissi
             {m?.nickname} <span className="text-base text-ink-soft">{m?.profiles?.email}</span>
           </h2>
         </div>
-        {canRegrade && (
-          <RegradeButton submissionId={sub.id} confirm="重新評分會覆蓋目前的 AI 分數與回饋，確定嗎？" />
-        )}
       </div>
-      {sub.files_deleted && <p className="rounded-xl bg-surface-2 p-3 text-sm text-ink-soft">這門課的繳交檔案已在封存時刪除，無法重新評分。</p>}
-      <AttemptList submissions={[sub]} files={files ?? []} maxScore={Number(assignment?.max_score ?? 100)} isTeacher title="繳交內容與評分" />
+      {filesGone && <p className="rounded-xl bg-surface-2 p-3 text-sm text-ink-soft">原始檔案在評分後已刪除，需要調整成績時請直接改分。</p>}
+      <AttemptList submissions={[sub]} files={files ?? []} maxScore={maxScore} isTeacher title="繳交內容與評分" />
+      {settled && (
+        <TeacherScoreForm
+          submissionId={sub.id}
+          maxScore={maxScore}
+          aiScore={sub.ai_score === null ? null : Number(sub.ai_score)}
+          teacherScore={sub.teacher_score === null ? null : Number(sub.teacher_score)}
+          teacherComment={sub.teacher_comment}
+        />
+      )}
     </div>
   );
 }
