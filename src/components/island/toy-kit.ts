@@ -13,8 +13,11 @@ export class ToyKit {
   private parts: THREE.BufferGeometry[] = [];
   private stack = [new THREE.Matrix4()];
 
-  /** tint 可統一改變所有零件的顏色，例如任務關閉時變灰 */
-  constructor(private tint: (color: string) => string = (c) => c) {}
+  /** tint 可統一改變所有零件的顏色，例如任務關閉時變灰；coarse 減少面數，給遠看的縮小版用 */
+  constructor(
+    private tint: (color: string) => string = (c) => c,
+    private coarse = false,
+  ) {}
 
   /** 在移動、旋轉、縮放過的座標裡繼續組裝 */
   at(p: V3, turn: number, build: () => void, scale = 1) {
@@ -22,6 +25,14 @@ export class ToyKit {
     this.stack.push(this.stack[this.stack.length - 1].clone().multiply(m));
     build();
     this.stack.pop();
+  }
+
+  /** build 裡的零件改用另一種顏色處理 */
+  tinted(tint: (color: string) => string, build: () => void) {
+    const before = this.tint;
+    this.tint = tint;
+    build();
+    this.tint = before;
   }
 
   add(source: THREE.BufferGeometry, color: string, p: V3 = [0, 0, 0], { r = [0, 0, 0], s = [1, 1, 1], flat = false, shade = 0.14 }: Options = {}) {
@@ -46,7 +57,8 @@ export class ToyKit {
   /** 圓角方塊；p 是底面中心 */
   box(w: number, h: number, d: number, color: string, p: V3, o?: Options) {
     const small = Math.min(w, h, d);
-    this.add(new RoundedBoxGeometry(w, h, d, small > 0.25 ? 2 : 1, Math.min(0.07, small * 0.3)), color, [p[0], p[1] + h / 2, p[2]], o);
+    const rounded = !this.coarse || small > 0.25;
+    this.add(rounded ? new RoundedBoxGeometry(w, h, d, small > 0.25 && !this.coarse ? 2 : 1, Math.min(0.07, small * 0.3)) : new THREE.BoxGeometry(w, h, d), color, [p[0], p[1] + h / 2, p[2]], o);
   }
 
   /** 圓柱；p 是底面中心 */
@@ -56,7 +68,8 @@ export class ToyKit {
 
   /** 球；p 是球心 */
   ball(radius: number, color: string, p: V3, o?: Options) {
-    this.add(new THREE.IcosahedronGeometry(radius, radius > 0.2 ? 4 : radius > 0.06 ? 2 : 1), color, p, { shade: 0.22, ...o });
+    const detail = radius > 0.2 ? 4 : radius > 0.06 ? 2 : 1;
+    this.add(new THREE.IcosahedronGeometry(radius, this.coarse ? detail >> 1 : detail), color, p, { shade: 0.22, ...o });
   }
 
   /** 正面朝 +z 的圓片；p 是中心 */

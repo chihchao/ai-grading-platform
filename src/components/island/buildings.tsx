@@ -3,7 +3,7 @@
 import { useRef, type ReactNode } from "react";
 import { useFrame, type ThreeElements } from "@react-three/fiber";
 import * as THREE from "three";
-import type { Place, QuestKind, QuestLine, QuestSpot, QuestStatus } from "@/lib/island/layout";
+import type { IslandQuest, Place, QuestKind, QuestLine, QuestSpot, QuestStatus } from "@/lib/island/layout";
 import type { IslandWorld } from "@/lib/island/world";
 import { DIAMOND, LONG_CRYSTAL } from "./geometry";
 import { CRYSTAL_COLOR, GOLD, GREY, TOY } from "./palette";
@@ -218,6 +218,8 @@ function DungeonModel({ status, still }: { status: QuestStatus; still: boolean }
 
 const WALL_BLOCKS = 16;
 const WALL_R = 0.76;
+const ARENA_FLAGS = [1.1, 2.55, -2.55, -1.1];
+const SILVER = "#d3d9dd";
 
 /** 圍成一圈的石牆，後高前低，正面是大門 */
 function arena(k: ToyKit) {
@@ -272,11 +274,11 @@ function ArenaModel({ status, still }: { status: QuestStatus; still: boolean }) 
     hopper.current.scale.set(1 - beat * 0.08, 1 + beat * 0.12, 1 - beat * 0.08);
   });
   const won = status === "completed" || status === "perfect";
-  const cup = status === "perfect" ? GOLD : "#d3d9dd";
+  const cup = status === "perfect" ? GOLD : SILVER;
   return (
     <>
       <Model geometry={model("arena", closed, arena)} />
-      {!closed && [1.1, 2.55, -2.55, -1.1].map((a, i) => (
+      {!closed && ARENA_FLAGS.map((a, i) => (
         <Flag key={a} at={[Math.sin(a) * WALL_R, 0.5, Math.cos(a) * WALL_R]} color={i % 2 ? TOY.orange : TOY.green} height={0.85} still={still} />
       ))}
       {won && (
@@ -296,6 +298,34 @@ function ArenaModel({ status, still }: { status: QuestStatus; still: boolean }) 
 export function QuestModel({ kind, line, status, mastery, still, charge }: CrystalProps & { kind: QuestKind }) {
   if (kind === "upload") return <Crystal line={line} status={status} mastery={mastery} still={still} charge={charge} />;
   return line === "main" ? <DungeonModel status={status} still={still} /> : <ArenaModel status={status} still={still} />;
+}
+
+/** 靜止的任務建築，零件與島上相同；首頁群島的縮小版用這一份，整座島才能一次畫完 */
+export function layQuest(k: ToyKit, { kind, line, status, mastery }: Pick<IslandQuest, "kind" | "line" | "status" | "mastery">) {
+  const closed = status === "closed";
+  const won = status === "completed" || status === "perfect";
+  const flagAt = (at: Vec3, color: string, height: number) => k.at(at, 0.2, () => flag(k, color, height));
+  const body = (build: (k: ToyKit) => void) => (closed ? k.tinted(grey, () => build(k)) : build(k));
+  if (kind === "upload") {
+    body((b) => crystalBase(b, line));
+    const { color } = crystalLight(line, status, mastery);
+    for (const { at, tilt, size } of line === "main" ? LONG_GEMS : DIAMOND_GEMS) {
+      k.add(line === "main" ? LONG_CRYSTAL : DIAMOND, color, [at[0], at[1] + 0.1, at[2]], { r: tilt, s: [size, size, size], flat: true });
+    }
+  } else if (line === "main") {
+    body(dungeon);
+    if (closed) portcullis(k);
+    else {
+      k.add(new THREE.CircleGeometry(1, 28), "#f79a4a", [0, 0.46, 0.615], { s: [0.27, 0.42, 1], shade: 0 });
+      for (const x of [-0.47, 0.47]) k.add(new THREE.ConeGeometry(0.075, 0.24, 14), "#ffb53d", [x, 0.9, 0.8], { shade: 0 });
+    }
+    if (won) flagAt([-0.25, 1.35, -0.1], status === "perfect" ? GOLD : TOY.orange, 0.7);
+  } else {
+    body(arena);
+    if (!closed) ARENA_FLAGS.forEach((a, i) => flagAt([Math.sin(a) * WALL_R, 0.5, Math.cos(a) * WALL_R], i % 2 ? TOY.orange : TOY.green, 0.85));
+    if (won) k.at([0, 0.13, 0], 0, () => trophy(k, status === "perfect" ? GOLD : SILVER));
+    else if (!closed) k.at([0, 0.14, 0], 0, () => slime(k));
+  }
 }
 
 // ---------- 狀態標記（圓潤的小圖示） ----------
@@ -372,7 +402,7 @@ function Marker({ status }: { status: QuestStatus }) {
 // ---------- 建築＋石板 ----------
 
 const HEIGHT = { upload: { main: 2.55, side: 1.25 }, quiz: { main: 2.35, side: 1.6 } } as const;
-const PAD_COLOR = { upload: CRYSTAL_COLOR, quiz: { main: TOY.orange, side: TOY.green } } as const;
+export const PAD_COLOR = { upload: CRYSTAL_COLOR, quiz: { main: TOY.orange, side: TOY.green } } as const;
 
 export function markerHeight({ quest, scale }: QuestSpot): number {
   return HEIGHT[quest.kind][quest.line] * scale + 0.3;

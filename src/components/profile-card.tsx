@@ -44,8 +44,8 @@ export function ProfileCard({ profile, nickname }: { profile: PlayerProfile; nic
   );
 }
 
-/** 能力值與徽章 */
-export function Achievements({ profile }: { profile: PlayerProfile }) {
+/** 能力值與徽章；badgeCounts 是跨課程總覽時各徽章在幾門課拿到 */
+export function Achievements({ profile, badgeCounts }: { profile: Pick<PlayerProfile, "stats" | "badges">; badgeCounts?: Record<string, number> }) {
   const stats = Object.entries(profile.stats).sort((a, b) => b[1] - a[1]);
   const maxStat = Math.max(50, ...stats.map(([, v]) => v));
   return (
@@ -73,19 +73,25 @@ export function Achievements({ profile }: { profile: PlayerProfile }) {
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(3.5rem,4.25rem))] gap-x-2.5 gap-y-3.5">
         {BADGE_CATALOG.map((b) => {
           const earned = profile.badges.includes(b.id);
+          const count = badgeCounts?.[b.id] ?? 0;
           return (
             <li
               key={b.id}
-              title={`${b.name}：${b.desc}${earned ? "" : "（未取得）"}`}
-              className={`grid aspect-square place-items-center rounded-full text-2xl ${
+              title={`${b.name}：${b.desc}${earned ? (count ? `（在 ${count} 門課取得）` : "") : "（未取得）"}`}
+              className={`relative grid aspect-square place-items-center rounded-full text-2xl ${
                 earned ? "medal" : "well *:opacity-35 *:grayscale"
               }`}
             >
               <span aria-hidden>{b.icon}</span>
               <span className="sr-only">
                 {b.name}
-                {earned ? "（已取得）" : "（未取得）"}
+                {earned ? (count ? `（在 ${count} 門課取得）` : "（已取得）") : "（未取得）"}
               </span>
+              {count > 1 && (
+                <span aria-hidden className="chip absolute -right-1 -bottom-1 bg-info-soft px-1.5 py-0 text-xs tabular-nums text-info">
+                  ×{count}
+                </span>
+              )}
             </li>
           );
         })}

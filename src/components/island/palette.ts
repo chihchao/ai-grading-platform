@@ -1,8 +1,8 @@
 /** 圓潤玩具風的共用色盤：首頁群島與課程島嶼都用這一套 */
 export const TOY = {
   cream: "#fbf1dc", wall: "#f5e6c8", path: "#f6ead0", orange: "#ea7a4c", green: "#3f8f4a", lime: "#b5d56a",
-  gold: "#f2bb3c", wood: "#cb8c50", plank: "#d79a5e", darkWood: "#9a6438", grass: "#c3da82", leaf: "#7dbb4b", leafLight: "#8cc653",
-  pine: "#3c9156", cliff: ["#dcc9a3", "#d6c29b", "#e1cfab"], stone: "#aeb0ab", hair: "#3b2a22", skin: "#f7c9a0", navy: "#2f4a5a", glass: "#54705f",
+  gold: "#f2bb3c", wood: "#cb8c50", darkWood: "#9a6438", grass: "#c3da82", leaf: "#7dbb4b", leafLight: "#8cc653",
+  pine: "#3c9156", cliff: ["#dcc9a3", "#d6c29b", "#e1cfab"], stone: "#aeb0ab", hair: "#3b2a22", navy: "#2f4a5a",
 } as const;
 
 /** 光線與背景：白天 / 夜晚 */

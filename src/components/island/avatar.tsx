@@ -156,7 +156,7 @@ export function carryHeight(email: string, level: number): number {
   return (level >= 16 || (level >= 5 && level < 12) ? 2.2 : 1.75) * avatarLook(email).size;
 }
 
-export function Avatar({ email, level, world, still }: { email: string; level: number; world: IslandWorld; still: boolean }) {
+export function Avatar({ email, level, world, still }: { email: string; level: number; world: Pick<IslandWorld, "player">; still: boolean }) {
   const look = useMemo(() => avatarLook(email), [email]);
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);

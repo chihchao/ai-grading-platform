@@ -5,15 +5,15 @@ import Link from "next/link";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { COURSE_ISLAND_R, archipelago, assignThemes, facings, type Place, type Theme } from "@/lib/island/course-island";
-import { hashString } from "@/lib/island/random";
+import { COURSE_ISLAND_R, archipelago, type Place } from "@/lib/island/course-island";
+import { islandRadius, type IslandQuest } from "@/lib/island/layout";
 import { courseShape, shapeReach, type IslandShape } from "@/lib/island/shape";
-import { buildIsland, type Mover } from "./course-themes";
+import { buildMiniIsland } from "./mini-island";
 import { blob } from "./nature";
 import { SKY, type TimeOfDay } from "./palette";
 import { Sea } from "./sea";
 
-export type ArchipelagoCourse = { id: string; name: string; note: string };
+export type ArchipelagoCourse = { id: string; name: string; note: string; /** 島上的任務建築，與課程島嶼相同 */ quests: IslandQuest[] };
 
 type Labels = RefObject<Map<string, HTMLElement>>;
 
@@ -23,6 +23,9 @@ const REACH = shapeReach(COURSE_ISLAND_R);
 const FOV = 20;
 /** 開場時鏡頭與垂直線的夾角；直式螢幕看得更俯視，前後的島才不會疊在一起 */
 const TILT = { landscape: 0.95, portrait: 0.82 };
+/** 資訊卡與選單遮住的範圍（courses-home.tsx），群島擺在剩下的畫面中央：寬螢幕在左側，其他在上方 */
+const covered = (width: number) => (width >= 1024 ? { left: 312, top: 56 } : { left: 0, top: 190 });
+
 /** 開場能看到所有島；之後拖曳旋轉、滾輪或雙指縮放、右鍵或雙指平移 */
 function CameraRig({ places, still }: { places: Place[]; still: boolean }) {
   const { camera, gl, size } = useThree();
@@ -33,9 +36,12 @@ function CameraRig({ places, still }: { places: Place[]; still: boolean }) {
   useEffect(() => {
     const tilt = size.width < size.height ? TILT.portrait : TILT.landscape;
     const t = Math.tan((FOV * Math.PI) / 360);
-    const wide = (halfW + 2) / (t * (size.width / size.height));
-    const tall = ((halfD + REACH) * Math.cos(tilt) + 4) / t;
+    const { left, top } = covered(size.width);
+    const freeHeight = Math.max(size.height - top, size.height * 0.5);
+    const wide = (halfW + 2) / (t * ((size.width - left) / size.height));
+    const tall = (((halfD + REACH) * Math.cos(tilt) + 4) * size.height) / (t * freeHeight);
     const distance = Math.max(wide, tall, 32) + (halfD + 1) * Math.sin(tilt);
+    (camera as THREE.PerspectiveCamera).setViewOffset(size.width, size.height, -left / 2, -(size.height - freeHeight) / 2, size.width, size.height);
     const c = new OrbitControls(camera, gl.domElement);
     c.target.set(0, 1.2, 0);
     camera.position.set(0, 1.2 + Math.cos(tilt) * distance, Math.sin(tilt) * distance);
@@ -85,58 +91,30 @@ function LabelTracker({ courses, places, shapes, labels }: { courses: Archipelag
   return null;
 }
 
-/** 會動的零件：旗子飄、齒輪轉、小船浮沉 */
-function MovingPart({ mover, still }: { mover: Mover; still: boolean }) {
-  const ref = useRef<THREE.Mesh>(null);
-  useFrame(({ clock }) => {
-    if (!ref.current || still) return;
-    const t = clock.elapsedTime;
-    if (mover.kind === "spin") ref.current.rotation.y = Math.sin(t * 0.6) * 0.5;
-    else if (mover.kind === "sway") ref.current.rotation.y = Math.sin(t * 1.4) * 0.22;
-    else {
-      ref.current.position.y = mover.at[1] + Math.sin(t * 1.3) * 0.05;
-      ref.current.rotation.z = Math.sin(t * 1.1) * 0.04;
-    }
-  });
-  return (
-    <mesh ref={ref} geometry={mover.geometry} position={mover.at} castShadow receiveShadow>
-      <meshLambertMaterial vertexColors />
-    </mesh>
-  );
-}
-
 function CourseIsland({
   courseId,
-  theme,
+  quests,
   place,
   shape,
-  turn,
   active,
   still,
   onActive,
   onSelect,
 }: {
   courseId: string;
-  theme: Theme;
+  quests: IslandQuest[];
   place: Place;
   shape: IslandShape;
-  turn: number;
   active: boolean;
   still: boolean;
   onActive: (id: string | null) => void;
   onSelect: (id: string) => void;
 }) {
-  const model = useMemo(
-    () => buildIsland(theme, hashString(courseId), shape, place.y, turn),
-    [courseId, theme, shape, place.y, turn],
-  );
-  useEffect(
-    () => () => {
-      model.body.dispose();
-      model.movers.forEach((m) => m.geometry.dispose());
-    },
-    [model],
-  );
+  // 用島內的尺寸組好再縮小，配置才會和課程島嶼一模一樣
+  const full = islandRadius(quests.length);
+  const scale = COURSE_ISLAND_R / full;
+  const model = useMemo(() => buildMiniIsland(courseShape(courseId, full), quests, place.y / scale), [courseId, quests, full, scale, place.y]);
+  useEffect(() => () => model.dispose(), [model]);
   // 點擊範圍：沿著岸線的柱體，不必逐一比對細小零件
   const hitArea = useMemo(() => blob(shape.at, [{ offset: -0.5, y: place.y + 1.2 }, { offset: 0, y: 0 }], 40), [shape, place.y]);
   useEffect(() => () => hitArea.dispose(), [hitArea]);
@@ -146,17 +124,14 @@ function CourseIsland({
     if (!root.current) return;
     lift.current += (Number(active) - lift.current) * (still ? 1 : Math.min(1, dt * 8));
     root.current.position.y = place.y + lift.current * 0.18;
-    root.current.scale.setScalar(1 + lift.current * 0.03);
+    root.current.scale.setScalar(scale * (1 + lift.current * 0.03));
   });
   return (
     <group position={[place.x, 0, place.z]}>
-      <group ref={root} position-y={place.y}>
-        <mesh geometry={model.body} castShadow receiveShadow raycast={noRaycast}>
+      <group ref={root} position-y={place.y} scale={scale}>
+        <mesh geometry={model} castShadow receiveShadow raycast={noRaycast}>
           <meshLambertMaterial vertexColors />
         </mesh>
-        {model.movers.map((m, i) => (
-          <MovingPart key={i} mover={m} still={still} />
-        ))}
       </group>
       <mesh
         geometry={hitArea}
@@ -196,14 +171,8 @@ function World({
   onSelect: (id: string) => void;
 }) {
   const portrait = useThree((s) => s.size.width < s.size.height);
-  const themes = useMemo(() => assignThemes(courses.map((c) => c.id)), [courses]);
-  const { places, turns, shapes } = useMemo(() => {
-    const places = archipelago(themes, portrait);
-    const turns = facings(places, themes);
-    // 碼頭要伸進海裡，讓最內縮的岸邊對著它
-    const shapes = courses.map((c, i) => courseShape(c.id, COURSE_ISLAND_R, themes[i] === "harbor" ? Math.PI / 2 - turns[i] : undefined));
-    return { places, turns, shapes };
-  }, [courses, themes, portrait]);
+  const places = useMemo(() => archipelago(courses.length, portrait), [courses.length, portrait]);
+  const shapes = useMemo(() => courses.map((c) => courseShape(c.id, COURSE_ISLAND_R)), [courses]);
   const extent = Math.max(0, ...places.map((p) => Math.hypot(p.x, p.z))) + REACH + 2;
   const light = SKY[time];
   return (
@@ -234,10 +203,9 @@ function World({
         <CourseIsland
           key={c.id}
           courseId={c.id}
-          theme={themes[i]}
+          quests={c.quests}
           place={places[i]}
           shape={shapes[i]}
-          turn={turns[i]}
           active={active === c.id}
           still={still}
           onActive={onActive}

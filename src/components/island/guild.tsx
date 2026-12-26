@@ -10,10 +10,10 @@ import type { ToyKit } from "./toy-kit";
 const ROOF_TOP = 3.15;
 export const GUILD_LABEL_HEIGHT = ROOF_TOP + 1;
 
-const WINDOWS: [number, number, number][] = [[-0.68, 0.72, 0.83], [0.68, 0.72, 0.83], [-0.6, 1.62, 0.93], [0.6, 1.62, 0.93]];
+export const GUILD_WINDOWS: [number, number, number][] = [[-0.68, 0.72, 0.83], [0.68, 0.72, 0.83], [-0.6, 1.62, 0.93], [0.6, 1.62, 0.93]];
 
 /** 兩層木屋：石造底座、外挑的二樓、橘色大屋頂與盾牌招牌，門口有佈告欄 */
-function guildHall(k: ToyKit) {
+export function guildHall(k: ToyKit) {
   k.box(2.3, 0.14, 1.9, TOY.stone, [0, 0, 0]);
   k.box(2, 1.05, 1.6, TOY.cream, [0, 0.1, 0]);
   k.box(2.06, 0.3, 1.66, TOY.stone, [0, 0.1, 0]);
@@ -52,7 +52,7 @@ function guildHall(k: ToyKit) {
   k.box(1, 0.1, 0.42, TOY.green, [0, 1.02, 0.98], { r: [0.28, 0, 0] });
   k.box(0.9, 0.08, 0.3, TOY.stone, [0, 0, 1.03]);
   // 窗框
-  for (const [x, y, z] of WINDOWS) {
+  for (const [x, y, z] of GUILD_WINDOWS) {
     k.box(0.4, 0.44, 0.05, TOY.wood, [x, y - 0.22, z - 0.02]);
     k.box(0.44, 0.07, 0.12, TOY.darkWood, [x, y - 0.26, z + 0.02]);
   }
@@ -93,7 +93,7 @@ export function Guild({ world, unread, still }: { world: IslandWorld; unread: nu
   return (
     <Site place={GUILD} world={world} still={still} padColor={TOY.gold} padGlow={0.15} markerTop={ROOF_TOP + 0.25} marker={unread > 0 && <Envelope />} markerFacesCamera>
       <Model geometry={model("guild", false, guildHall)} />
-      {WINDOWS.map(([x, y, z]) => (
+      {GUILD_WINDOWS.map(([x, y, z]) => (
         <mesh key={`${x},${y}`} position={[x, y, z + 0.01]}>
           <boxGeometry args={[0.28, 0.32, 0.05]} />
           <meshLambertMaterial color="#ffe9a3" emissive="#ffb84d" emissiveIntensity={0.35} />

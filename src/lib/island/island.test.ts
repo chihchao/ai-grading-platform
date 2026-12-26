@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { avatarLook } from "./avatar-look";
-import { COURSE_ISLAND_R, archipelago, assignThemes } from "./course-island";
+import { COURSE_ISLAND_R, archipelago } from "./course-island";
 import {
   AVATAR_R,
   GUILD,
@@ -78,9 +78,6 @@ describe("島的形狀", () => {
     }
   });
 
-  it("可以指定最內縮的岸邊朝哪個方向", () => {
-    for (const cove of [-2, 0, 1.2, 4]) expect(courseShape("course-c", 5, cove).at(cove)).toBeLessThan(5.02);
-  });
 });
 
 describe("裝飾", () => {
@@ -234,16 +231,9 @@ describe("注入作品", () => {
 });
 
 describe("首頁群島", () => {
-  const ids = (n: number) => Array.from({ length: n }, (_, i) => `course-${n - i}`); // 由新到舊
-
-  it("六門課以內主題不重複，新增課程不改變既有的島", () => {
-    expect(new Set(assignThemes(ids(6))).size).toBe(6);
-    for (let n = 1; n < 15; n++) expect(assignThemes(ids(n + 1)).slice(1)).toEqual(assignThemes(ids(n)));
-  });
-
   it.each([1, 2, 5, 6, 12, 24])("%i 座島不相撞，之間留有海面", (n) => {
     for (const portrait of [true, false]) {
-      const places = archipelago(assignThemes(ids(n)), portrait);
+      const places = archipelago(n, portrait);
       expect(places).toHaveLength(n);
       places.forEach((a, i) =>
         places.slice(i + 1).forEach((b) => expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(shapeReach(COURSE_ISLAND_R) * 2 + 0.5)),
@@ -252,6 +242,6 @@ describe("首頁群島", () => {
   });
 
   it("沒有課程時不出錯", () => {
-    expect(archipelago(assignThemes([]), false)).toEqual([]);
+    expect(archipelago(0, false)).toEqual([]);
   });
 });
