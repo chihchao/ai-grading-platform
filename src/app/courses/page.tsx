@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
-import { listMyCourses } from "@/lib/data";
+import { getCourseOverviews, listMyCourses } from "@/lib/data";
+import { combineProfiles } from "@/lib/rpg";
 import { CoursesHome, type HomeMenu } from "@/components/courses-home";
 import { PageLoading } from "@/components/page-loading";
 import { JoinCourseForm, CreateCourseForm } from "./forms";
@@ -16,6 +17,8 @@ async function CourseList() {
   const courses = await listMyCourses(user.id);
   const active = courses.filter((c) => !c.archived_at);
   const archived = courses.filter((c) => c.archived_at);
+  const overviews = await getCourseOverviews(active.map((c) => c.id), user.id);
+  const overview = combineProfiles(overviews.map((o) => o.profile));
 
   const menus: HomeMenu[] = [{ id: "join", icon: "🔑", label: "加入課程", content: <JoinCourseForm /> }];
   if (user.isTeacher) menus.push({ id: "create", icon: "🏗️", label: "建立課程", content: <CreateCourseForm /> });
@@ -44,7 +47,8 @@ async function CourseList() {
 
   return (
     <CoursesHome
-      courses={active.map((c) => ({ id: c.id, name: c.name, note: [c.term, roleLabel[c.role]].filter(Boolean).join(" · ") }))}
+      courses={active.map((c, i) => ({ id: c.id, name: c.name, note: [c.term, roleLabel[c.role]].filter(Boolean).join(" · "), quests: overviews[i].quests }))}
+      hero={{ name: user.name, email: user.email, courseCount: active.length, topCourse: active[overview.topIndex]?.name ?? null, overview }}
       menus={menus}
     />
   );

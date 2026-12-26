@@ -230,6 +230,42 @@ export function computePlayerProfile(assignments: RpgAssignment[], attempts: Rpg
   return { ...lv, stats, quests, badges: BADGE_RULES.filter((b) => b.check(ctx)).map((b) => b.id) };
 }
 
+export type PlayerOverview = {
+  totalXp: number;
+  /** 有成績的任務數 */
+  completed: number;
+  /** 各課程中最高的等級；等級按課程計算，不把 XP 加起來換算（SPEC 5.2） */
+  level: number;
+  title: string;
+  /** 最高等級是第幾個 profile；沒有課程時為 -1 */
+  topIndex: number;
+  stats: Record<string, number>;
+  /** 徽章 id → 在幾門課拿到 */
+  badges: Record<string, number>;
+};
+
+/** 首頁的跨課程總覽：同名能力相加，徽章記下在幾門課拿到 */
+export function combineProfiles(profiles: PlayerProfile[]): PlayerOverview {
+  const stats: Record<string, number> = {};
+  const badges: Record<string, number> = {};
+  let topIndex = -1;
+  profiles.forEach((p, i) => {
+    for (const [name, value] of Object.entries(p.stats)) stats[name] = round1((stats[name] ?? 0) + value);
+    for (const id of p.badges) badges[id] = (badges[id] ?? 0) + 1;
+    if (topIndex < 0 || p.totalXp > profiles[topIndex].totalXp) topIndex = i;
+  });
+  const { level, title } = profiles[topIndex] ?? levelInfo(0);
+  return {
+    totalXp: profiles.reduce((sum, p) => sum + p.totalXp, 0),
+    completed: profiles.reduce((sum, p) => sum + Object.keys(p.quests).length, 0),
+    level,
+    title,
+    topIndex,
+    stats,
+    badges,
+  };
+}
+
 export type ProfileDiff = {
   xpDelta: number;
   levelBefore: number;

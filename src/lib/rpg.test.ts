@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  combineProfiles,
   computeLeaderboard,
   computePlayerProfile,
   countedAttempts,
@@ -120,5 +121,27 @@ describe("排行榜", () => {
       ["丙", 2],
     ]);
     expect(rows.find((r) => r.isMe)?.nickname).toBe("丙");
+  });
+});
+
+describe("跨課程總覽", () => {
+  const course = (id: string, xpReward: number, score: number) => {
+    const assignment: RpgAssignment = { id, maxScore: 100, xpReward, isActive: true, competencies: [{ name: "邏輯思考", weight: 2 }, { name: `${id} 專長`, weight: 1 }] };
+    const attempt: RpgAttempt = {
+      id: `${id}-1`, assignmentId: id, attemptNumber: 1, score,
+      competencyResults: [{ name: "邏輯思考", rating: 80 }, { name: `${id} 專長`, rating: 50 }],
+    };
+    return computePlayerProfile([assignment], [attempt]);
+  };
+
+  it("同名能力相加、徽章記課程數、等級取最高的那門課", () => {
+    const all = combineProfiles([course("a", 100, 90), course("b", 1000, 100)]);
+    expect(all.stats).toEqual({ 邏輯思考: 32, "a 專長": 5, "b 專長": 5 });
+    expect(all.badges).toMatchObject({ first_quest: 2, perfect: 1, level5: 1 });
+    expect(all).toMatchObject({ totalXp: 1090, completed: 2, level: 5, topIndex: 1 });
+  });
+
+  it("沒有課程時是一級、沒有能力與徽章", () => {
+    expect(combineProfiles([])).toMatchObject({ level: 1, totalXp: 0, topIndex: -1, stats: {}, badges: {} });
   });
 });

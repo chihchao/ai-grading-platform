@@ -16,11 +16,10 @@ const PETALS = ["#ffffff", "#ffffff", "#ffe08a", "#ffb7c5"];
 const PLACES = [{ x: 0, z: 0 }];
 const noRaycast = () => {};
 
-/** 島體、廣場與所有花木合成一個幾何，一次畫完 */
-function buildLand(shape: IslandShape) {
-  const k = new ToyKit();
+/** 島體、廣場與所有花木；height 是島面離海面的高度。首頁群島的縮小版也用這一份 */
+export function layLand(k: ToyKit, shape: IslandShape, height: number) {
   const rnd = seeded(41);
-  islandBase(k, shape, HEIGHT, rnd);
+  islandBase(k, shape, height, rnd);
   // 中央廣場
   k.add(blob((a) => PLAZA_R - 0.95 + 0.16 * Math.sin(3 * a + 2.4) + 0.09 * Math.sin(5 * a + 4.8), [{ offset: -0.05, y: 0.03 }, { offset: 0, y: 0 }], 48), TOY.path, undefined, { shade: 0 });
   for (const d of decorations(shape)) {
@@ -32,6 +31,12 @@ function buildLand(shape: IslandShape) {
       k.ball(0.22 * d.size, TOY.leafLight, [d.x + 0.25, 0.14, d.z + 0.1]);
     }
   }
+}
+
+/** 合成一個幾何，一次畫完 */
+function buildLand(shape: IslandShape) {
+  const k = new ToyKit();
+  layLand(k, shape, HEIGHT);
   return k.build();
 }
 

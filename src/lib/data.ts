@@ -7,6 +7,7 @@ import type { TrackedSubmission } from "@/lib/grading/tracker";
 import { sortAnnouncements, unreadIds, type Announcement } from "@/lib/announcements";
 import { TALK_PAGE_SIZE, type TalkPost, type TalkReply } from "@/lib/guild-talk";
 import { effectiveScore } from "@/lib/score";
+import { toIslandQuests } from "@/lib/island/quests";
 import { selectAll } from "@/lib/supabase/select-all";
 import {
   computeLeaderboard,
@@ -199,6 +200,41 @@ export async function getMyProfile(courseId: string, userId: string) {
   const [assignments, subs] = await Promise.all([getAssignments(courseId), getMySubmissions(courseId, userId)]);
   const graded = subs.filter((s) => s.status === "GRADED").map(toRpgAttempt);
   return computePlayerProfile(assignments.map(toRpgAssignment), graded);
+}
+
+/** 首頁：每門課的任務建築與我的 RPG 檔案，順序與 courseIds 相同 */
+export async function getCourseOverviews(courseIds: string[], userId: string) {
+  if (courseIds.length === 0) return [];
+  const supabase = await createClient();
+  type Assignment = Pick<AssignmentRow, "id" | "course_id" | "type" | "title" | "max_score" | "competencies" | "xp_reward" | "difficulty" | "quest_type" | "is_active" | "created_at">;
+  type Submission = Pick<SubmissionRow, "id" | "assignment_id" | "course_id" | "attempt_number" | "status" | "ai_score" | "teacher_score" | "competency_results">;
+  const [assignments, submissions] = await Promise.all([
+    selectAll<Assignment>((from, to) =>
+      supabase
+        .from("assignments")
+        .select("id, course_id, type, title, max_score, competencies, xp_reward, difficulty, quest_type, is_active, created_at")
+        .in("course_id", courseIds)
+        .order("id")
+        .range(from, to),
+    ),
+    // 教師看得到全班的繳交，所以要限定自己的
+    selectAll<Submission>((from, to) =>
+      supabase
+        .from("submissions")
+        .select("id, assignment_id, course_id, attempt_number, status, ai_score, teacher_score, competency_results")
+        .in("course_id", courseIds)
+        .eq("user_id", userId)
+        .neq("status", "UPLOADING")
+        .order("id")
+        .range(from, to),
+    ),
+  ]);
+  return courseIds.map((id) => {
+    const quests = assignments.filter((a) => a.course_id === id);
+    const mine = submissions.filter((s) => s.course_id === id);
+    const profile = computePlayerProfile(quests.map(toRpgAssignment), mine.filter((s) => s.status === "GRADED").map(toRpgAttempt));
+    return { profile, quests: toIslandQuests(quests, profile.quests, mine) };
+  });
 }
 
 type GradedRow = {

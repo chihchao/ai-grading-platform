@@ -21,8 +21,8 @@ export const shapeReach = (radius: number) => radius * (1 + BULGE);
 
 export const angleOf = (p: Point) => Math.atan2(p.z, p.x);
 
-/** 幾個波疊成的輪廓：以 2 到 4 個岬角為主，其他波讓它不對稱。cove 是最內縮處要朝向的角度 */
-export function islandShape(seed: number, radius: number, cove?: number): IslandShape {
+/** 幾個波疊成的輪廓：以 2 到 4 個岬角為主，其他波讓它不對稱 */
+export function islandShape(seed: number, radius: number): IslandShape {
   const rnd = seeded(seed);
   rnd();
   const capes = 2 + Math.floor(rnd() * 3);
@@ -33,9 +33,8 @@ export function islandShape(seed: number, radius: number, cove?: number): Island
   });
   const low = Math.min(...raw);
   const high = Math.max(...raw);
-  const turn = cove === undefined ? 0 : raw.indexOf(low) - Math.round((cove / (Math.PI * 2)) * SHAPE_SAMPLES);
   const wrap = (i: number) => ((i % SHAPE_SAMPLES) + SHAPE_SAMPLES) % SHAPE_SAMPLES;
-  const samples = Float32Array.from(raw, (_, i) => radius * (1 + (BULGE * (raw[wrap(i + turn)] - low)) / (high - low)));
+  const samples = Float32Array.from(raw, (r) => radius * (1 + (BULGE * (r - low)) / (high - low)));
   const at = (a: number) => {
     const t = (a / (Math.PI * 2)) * SHAPE_SAMPLES;
     const i = Math.floor(t);
@@ -46,4 +45,4 @@ export function islandShape(seed: number, radius: number, cove?: number): Island
 }
 
 /** 同一門課在首頁與課程裡是同一種形狀 */
-export const courseShape = (courseId: string, radius: number, cove?: number) => islandShape(hashString(courseId), radius, cove);
+export const courseShape = (courseId: string, radius: number) => islandShape(hashString(courseId), radius);
