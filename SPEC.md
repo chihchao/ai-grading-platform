@@ -90,7 +90,7 @@
 ### 3.3 由此推導的設計
 - **上傳流程**：瀏覽器用 Supabase Storage 簽名網址**直接上傳**，不經過 Vercel 函式（Vercel 單次請求上限約 4.5MB）。
 - **評分標準是否公開（2026-12-29）**：教師在每個上傳型任務決定是否讓學生看到評分標準，**預設看不到**（包括這個設定加入前就建立的任務）。內容由資料庫函式 `assignment_rubric` 判斷後才回傳；教師一律看得到。AI 的評分理由仍會給學生看，可能提到標準的內容。
-  - 待辦：新版程式上線後，另開 PR 收回 `authenticated` 對 `assignments.rubric` 欄位的讀取權限。在那之前，學生仍可能繞過畫面、直接呼叫 API 讀到。
+  - 登入者（包括教師）不能直接讀 `assignments.rubric` 欄位，只能經由上述函式。`assignments` 的讀取權限是逐欄開放，之後新增欄位要另外授權。
 - **儲存檔名**：Supabase Storage 的路徑不接受中文，所以路徑只用英數字；原始檔名另存在 `submission_files`，畫面與 AI 看到的都是原始檔名。
 - **評分流程**：伺服器端從 Storage 取檔，依大小以 inline data 或 Gemini Files API 傳給模型（一次繳交最多 50MB，超過 inline 請求的大小上限時改走 Files API；Files API 的暫存檔約 48 小時後由 Google 自動刪除，與 Storage 的刪除無關），再請模型依評分標準輸出結構化 JSON（沿用原專案的 schema：score、reasoning、feedback、competencies、mentorComment）。
 - **背景評分（已確定）**：繳交後立刻建立繳交紀錄（狀態「評分中」）並回應學生，評分在背景進行，完成後頁面自動跳出結算畫面。

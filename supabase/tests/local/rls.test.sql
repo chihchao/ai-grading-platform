@@ -106,10 +106,19 @@ select pg_temp.check_fails(format($$insert into public.assignments (course_id, t
 select pg_temp.check((select count(*) from public.assignments) = 1, '學生看得到任務');
 select pg_temp.check((select not rubric_visible from public.assignments where id = :'asg_id'), '評分標準預設不公開');
 select pg_temp.check(public.assignment_rubric(:'asg_id') is null, '學生讀不到未公開的評分標準');
+select pg_temp.check_fails($$select rubric from public.assignments$$, '學生不能直接讀評分標準欄位');
 update public.assignments set rubric_visible = true where id = :'asg_id';
 select pg_temp.check(public.assignment_rubric(:'asg_id') is null, '學生不能自行公開評分標準');
 select pg_temp.act_as(:A2, 'teacher2@school.edu');
 select pg_temp.check(public.assignment_rubric(:'asg_id') = '說明清楚', '教師讀得到未公開的評分標準');
+update public.assignments set rubric = '說明清楚、有條理' where id = :'asg_id';
+select pg_temp.check(public.assignment_rubric(:'asg_id') = '說明清楚、有條理', '教師仍可以修改評分標準');
+update public.assignments set rubric = '說明清楚' where id = :'asg_id';
+select pg_temp.check((
+  select array_agg(attname::text) = array['rubric'] from pg_attribute
+  where attrelid = 'public.assignments'::regclass and attnum > 0 and not attisdropped
+    and not has_column_privilege('authenticated', attrelid, attnum, 'select')
+), '任務只有評分標準欄位不能直接讀（新增欄位要記得授權）');
 update public.assignments set rubric_visible = true where id = :'asg_id';
 select pg_temp.act_as(:B1, 'student1@gmail.com');
 select pg_temp.check(public.assignment_rubric(:'asg_id') = '說明清楚', '公開後學生讀得到評分標準');
