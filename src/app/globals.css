@@ -208,6 +208,56 @@ body {
   @apply font-display tracking-wide;
 }
 
+/* 使用者與 AI 寫的 Markdown 內文；字級與行高由外層決定 */
+.markdown {
+  overflow-wrap: anywhere;
+  > * + *,
+  blockquote > * + * {
+    margin-top: 0.65em;
+  }
+  h3, h4, h5, h6 {
+    font-weight: 700;
+    line-height: 1.4;
+  }
+  h3 { font-size: 1.3em; }
+  h4 { font-size: 1.15em; }
+  * + :is(h3, h4, h5, h6) { margin-top: 1em; }
+  ul, ol { padding-left: 1.6em; }
+  ul { list-style: disc; }
+  ol { list-style: decimal; }
+  li + li, li > :is(ul, ol, p + p) { margin-top: 0.25em; }
+  .contains-task-list { padding-left: 0.2em; list-style: none; }
+  blockquote {
+    border-left: 3px solid var(--line);
+    padding-left: 0.8em;
+    color: var(--ink-soft);
+  }
+  code {
+    border-radius: 0.35em;
+    background: var(--bg-deep);
+    padding: 0.1em 0.35em;
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+  pre {
+    overflow-x: auto;
+    border-radius: 0.75rem;
+    background: var(--bg-deep);
+    padding: 0.75em 1em;
+    line-height: 1.55;
+  }
+  pre code { background: none; padding: 0; overflow-wrap: normal; }
+  hr { border-color: var(--line); }
+  table { border-collapse: collapse; }
+  th, td {
+    border: 1px solid var(--line);
+    padding: 0.35em 0.7em;
+    text-align: left;
+    min-width: 4em;
+  }
+  th { background: var(--surface-2); }
+}
+
 /* 任務面板滑入：手機從底部，較寬的螢幕從右側 */
 .slide-panel {
   animation: slide-panel 0.25s ease-out;

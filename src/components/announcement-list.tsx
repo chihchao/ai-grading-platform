@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { LinkedText } from "@/components/linked-text";
+import { Markdown } from "@/components/markdown";
 
 export type AnnouncementItem = {
   id: string;
@@ -39,11 +39,7 @@ export function AnnouncementList({ items, onRead }: { items: AnnouncementItem[];
             </span>
           </div>
           <h2 className="heading mt-1.5 text-lg leading-snug break-words">{a.title}</h2>
-          {a.body && (
-            <p className="mt-2 text-[15px] leading-relaxed break-words whitespace-pre-wrap">
-              <LinkedText text={a.body} />
-            </p>
-          )}
+          {a.body && <Markdown text={a.body} className="mt-2 text-[15px] leading-relaxed" />}
           {a.quest && (
             <Link href={a.quest.href} scroll={false} className="btn-ghost mt-3 max-w-full px-3 py-1.5">
               <span className="truncate">前往任務：{a.quest.title}</span>

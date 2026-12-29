@@ -7,6 +7,7 @@ import { finalizeSubmission, prepareSubmission } from "@/app/actions/submissions
 import { classifyFileName, formatBytes, MAX_FILE_BYTES, MAX_FILES, MAX_TEXT_CHARS } from "@/lib/files";
 import { compressImage } from "@/lib/image-compress";
 import { STORAGE_BUCKET_PUBLIC } from "@/lib/storage-bucket";
+import { MarkdownInput } from "@/components/markdown-input";
 import { useGrading } from "@/components/grading-provider";
 
 type Picked = { file: File; note?: string };
@@ -122,17 +123,17 @@ export function SubmitForm({
       <h2 className="heading text-xl">{attemptCount ? `再次挑戰（第 ${attemptCount + 1} 次）` : "接下任務"}</h2>
       <p className="mt-1 text-sm text-ink-soft">可以重複繳交，成績採計最高分的那一次。</p>
 
-      <label htmlFor={answerId} className="label mt-4">
-        文字作答（選填）
-      </label>
-      <textarea
-        id={answerId}
-        className="input min-h-36 font-mono text-[13px] leading-relaxed"
-        value={text}
-        onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT_CHARS))}
-        placeholder="在這裡寫下你的作答，或貼上程式碼…"
-        disabled={busy}
-      />
+      <div className="mt-4">
+        <MarkdownInput
+          id={answerId}
+          label="文字作答（選填）"
+          className="min-h-36 font-mono text-[13px] leading-relaxed"
+          value={text}
+          onChange={(v) => setText(v.slice(0, MAX_TEXT_CHARS))}
+          placeholder="在這裡寫下你的作答，或貼上程式碼…"
+          disabled={busy}
+        />
+      </div>
       <p className="mt-1 text-right text-xs text-ink-soft">
         {text.length.toLocaleString()} / {MAX_TEXT_CHARS.toLocaleString()}
       </p>

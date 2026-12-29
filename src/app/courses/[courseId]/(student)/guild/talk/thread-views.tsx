@@ -13,7 +13,8 @@ import {
 } from "@/app/actions/guild-talk";
 import type { ActionResult } from "@/app/actions/result";
 import { ActionButton } from "@/components/action-button";
-import { LinkedText } from "@/components/linked-text";
+import { Markdown } from "@/components/markdown";
+import { MarkdownInput } from "@/components/markdown-input";
 import { talkHref, type postAbilities } from "@/lib/guild-talk";
 import { PanelLink, usePanelReplace } from "../../panel-link";
 import { PostFields, type QuestOption } from "./post-form";
@@ -64,11 +65,7 @@ export function PostCard({
       </div>
       <h2 className={`heading mt-1 text-xl leading-snug break-words ${post.deleted ? "text-ink-soft" : ""}`}>{post.title}</h2>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-soft">{meta}</div>
-      {post.body && (
-        <p className="mt-3 text-[15px] leading-relaxed break-words whitespace-pre-wrap">
-          <LinkedText text={post.body} />
-        </p>
-      )}
+      {post.body && <Markdown text={post.body} className="mt-3 text-[15px] leading-relaxed" />}
       {quest && (
         <PanelLink href={quest.href} className={`${SMALL} mt-3 max-w-full`}>
           <span className="truncate">前往任務：{quest.title}</span>
@@ -152,9 +149,7 @@ export function ReplyCard({
         </div>
       ) : (
         <>
-          <p className="mt-2 text-[15px] leading-relaxed break-words whitespace-pre-wrap">
-            <LinkedText text={reply.body} />
-          </p>
+          <Markdown text={reply.body} className="mt-2 text-[15px] leading-relaxed" />
           {(canEdit || canDelete || canHide) && (
             <div className="mt-2 flex flex-wrap gap-2">
               {canEdit && (
@@ -218,10 +213,7 @@ function ReplyFields({
         });
       }}
     >
-      <div>
-        <label className="label" htmlFor={uid}>{label}</label>
-        <textarea id={uid} className="input min-h-24" value={body} onChange={(e) => setBody(e.target.value)} maxLength={20000} required />
-      </div>
+      <MarkdownInput id={uid} label={label} className="min-h-24" value={body} onChange={setBody} maxLength={20000} required />
       {error && <p role="alert" className="rounded-xl bg-bad-soft p-3 text-sm text-bad">{error}</p>}
       <div className="flex gap-3">
         <button className="btn-primary" disabled={pending}>{pending ? "處理中…" : submitLabel}</button>

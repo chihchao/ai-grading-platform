@@ -1,3 +1,4 @@
+import { markdownToText } from "@/lib/markdown";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { markTalkRead } from "@/app/actions/guild-talk";
@@ -74,7 +75,7 @@ export async function TalkBoard({ params, searchParams }: { params: Promise<{ co
                   {p.hidden && <span className="chip bg-surface-2 text-ink-soft">已隱藏</span>}
                 </span>
                 <span className="heading mt-1 block text-lg leading-snug break-words">{p.title}</span>
-                {p.body && <span className="mt-1 line-clamp-2 text-sm break-words text-ink-soft">{p.body}</span>}
+                {p.body && <span className="mt-1 line-clamp-2 text-sm break-words text-ink-soft">{markdownToText(p.body)}</span>}
                 {p.assignment_id && !quest && quests.has(p.assignment_id) && (
                   <span className="mt-1.5 block truncate text-xs text-ink-soft">
                     📜 {quests.get(p.assignment_id)!.title}

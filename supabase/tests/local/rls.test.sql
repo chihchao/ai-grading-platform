@@ -104,6 +104,15 @@ returning id as asg_id \gset
 select pg_temp.act_as(:B1, 'student1@gmail.com');
 select pg_temp.check_fails(format($$insert into public.assignments (course_id, title) values (%L, 'x')$$, :'course_id'), '學生不能新增任務');
 select pg_temp.check((select count(*) from public.assignments) = 1, '學生看得到任務');
+select pg_temp.check((select not rubric_visible from public.assignments where id = :'asg_id'), '評分標準預設不公開');
+select pg_temp.check(public.assignment_rubric(:'asg_id') is null, '學生讀不到未公開的評分標準');
+update public.assignments set rubric_visible = true where id = :'asg_id';
+select pg_temp.check(public.assignment_rubric(:'asg_id') is null, '學生不能自行公開評分標準');
+select pg_temp.act_as(:A2, 'teacher2@school.edu');
+select pg_temp.check(public.assignment_rubric(:'asg_id') = '說明清楚', '教師讀得到未公開的評分標準');
+update public.assignments set rubric_visible = true where id = :'asg_id';
+select pg_temp.act_as(:B1, 'student1@gmail.com');
+select pg_temp.check(public.assignment_rubric(:'asg_id') = '說明清楚', '公開後學生讀得到評分標準');
 select pg_temp.check_fails(
   format($$insert into public.submissions (assignment_id, course_id, user_id, attempt_number) values (%L, %L, %L, 1)$$, :'asg_id', :'course_id', :B1),
   '學生不能直接寫入繳交（由伺服器建立）'
@@ -169,6 +178,7 @@ update public.courses set archived_at = now() where id = :'course_id';
 select pg_temp.act_as(:B1, 'student1@gmail.com');
 select pg_temp.check((select count(*) from public.courses) = 0, '封存後學生看不到課程');
 select pg_temp.check((select count(*) from public.assignments) = 0, '封存後學生看不到任務');
+select pg_temp.check(public.assignment_rubric(:'asg_id') is null, '封存後學生讀不到評分標準');
 select pg_temp.check((select count(*) from public.submissions) = 0, '封存後學生看不到成績與回饋');
 select pg_temp.check((select count(*) from storage.objects) = 0, '封存後學生讀不到檔案');
 select pg_temp.check_fails(format($$select public.join_course(%L)$$, :'new_code'), '封存後不能用代碼加入');
@@ -403,6 +413,7 @@ select pg_temp.check_fails($$select * from public.platform_settings$$, '未登�
 select pg_temp.check_fails($$select * from public.announcements$$, '未登入者讀不到公告');
 select pg_temp.check_fails($$select public.mark_announcements_read(gen_random_uuid(), now())$$, '未登入者不能標記已讀');
 select pg_temp.check_fails($$select * from public.guild_talk_posts(gen_random_uuid())$$, '未登入者讀不到交流文章');
+select pg_temp.check_fails($$select public.assignment_rubric(gen_random_uuid())$$, '未登入者讀不到評分標準');
 select pg_temp.check_fails($$select public.guild_create_post(gen_random_uuid(), 'x', '', null)$$, '未登入者不能發文');
 reset role;
 

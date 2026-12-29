@@ -2,6 +2,7 @@
 
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { MarkdownInput } from "@/components/markdown-input";
 import { deleteAssignment, saveAssignment, type AssignmentInput } from "@/app/actions/assignments";
 
 type Initial = Omit<AssignmentInput, "courseId"> & { id: string };
@@ -10,6 +11,7 @@ const toFields = (initial: Initial | null) => ({
   title: initial?.title ?? "",
   description: initial?.description ?? "",
   rubric: initial?.rubric ?? "",
+  rubricVisible: initial?.rubricVisible ?? false,
   maxScore: String(initial?.maxScore ?? 100),
   competencies: initial?.competencies ?? "",
   xpReward: String(initial?.xpReward ?? 100),
@@ -47,14 +49,15 @@ export function AssignmentForm({ courseId, initial }: { courseId: string; initia
         <label className="label" htmlFor={`${uid}-title`}>任務標題</label>
         <input id={`${uid}-title`} className="input" value={v.title} onChange={set("title")} maxLength={200} required />
       </div>
-      <div>
-        <label className="label" htmlFor={`${uid}-description`}>任務說明（學生看得到）</label>
-        <textarea id={`${uid}-description`} className="input min-h-28" value={v.description} onChange={set("description")} />
-      </div>
-      <div>
-        <label className="label" htmlFor={`${uid}-rubric`}>評分標準（AI 依此評分，學生也看得到）</label>
-        <textarea id={`${uid}-rubric`} className="input min-h-36" value={v.rubric} onChange={set("rubric")} required placeholder={"例如：\n1. 正確說明概念（40 分）\n2. 舉出生活中的例子（30 分）\n3. 文字清楚、有條理（30 分）"} />
-      </div>
+      <MarkdownInput id={`${uid}-description`} label="任務說明（學生看得到）" className="min-h-28" value={v.description} onChange={(description) => setV({ ...v, description })} />
+      <MarkdownInput id={`${uid}-rubric`} label="評分標準（AI 依此評分）" className="min-h-36" value={v.rubric} onChange={(rubric) => setV({ ...v, rubric })} required placeholder={"例如：\n1. 正確說明概念（40 分）\n2. 舉出生活中的例子（30 分）\n3. 文字清楚、有條理（30 分）"} />
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" checked={v.rubricVisible} onChange={(e) => setV({ ...v, rubricVisible: e.target.checked })} className="mt-0.5 size-4 accent-[var(--accent)]" />
+        <span>
+          讓學生看到評分標準
+          <span className="block text-xs text-ink-soft">不勾選時，任務頁不會顯示評分標準；但 AI 的評分理由仍可能提到其中的內容。</span>
+        </span>
+      </label>
       <div>
         <label className="label" htmlFor={`${uid}-competencies`}>培養的能力（每行一項「能力名稱: 權重」，權重 1–10，可省略）</label>
         <textarea id={`${uid}-competencies`} className="input min-h-24 font-mono text-sm" value={v.competencies} onChange={set("competencies")} placeholder={"邏輯思考: 3\n創意表達: 2\n溝通合作"} />
