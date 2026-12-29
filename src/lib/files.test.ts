@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyFileName, safeStorageName, sanitizeIpynb, verifyFileContent } from "./files";
+import { classifyFileName, safeStorageName, verifyFileContent } from "./files";
 
 const bytes = (...xs: number[]) => new Uint8Array(xs);
 const text = (s: string) => new TextEncoder().encode(s);
@@ -45,18 +45,6 @@ describe("以實際內容驗證", () => {
 
   it("Big5 等非 UTF-8 文字被擋", () => {
     expect(verifyFileContent("text", "text/plain", bytes(0xa7, 0x41, 0xa6, 0x6e, 0x41, 0x42, 0x43, 0x44)).ok).toBe(false);
-  });
-});
-
-describe("ipynb 清理", () => {
-  it("移除圖片輸出、保留程式碼", () => {
-    const nb = JSON.stringify({
-      cells: [{ source: ["x = 1"], outputs: [{ data: { "image/png": "AAAA", "text/plain": "ok" } }] }],
-    });
-    const out = JSON.parse(sanitizeIpynb(nb));
-    expect(out.cells[0].outputs[0].data["image/png"]).toBe("[已略過內嵌圖片]");
-    expect(out.cells[0].outputs[0].data["text/plain"]).toBe("ok");
-    expect(out.cells[0].source).toEqual(["x = 1"]);
   });
 });
 

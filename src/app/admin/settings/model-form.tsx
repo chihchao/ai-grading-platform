@@ -18,7 +18,13 @@ export function ModelForm({ saved, defaultModel, models }: { saved: string | nul
         setMsg(null);
         start(async () => {
           const r = await setGradingModel(value || null);
-          setMsg(r.ok ? { ok: true, text: "測試通過，已儲存。之後的評分都會用這個模型" } : { ok: false, text: r.error });
+          if (!r.ok) return setMsg({ ok: false, text: r.error });
+          const note = {
+            true: "",
+            false: "。這個模型不能執行程式，開啟「執行程式輔助評分」的任務會全部標記為未經執行驗證",
+            null: "。目前無法確認這個模型能不能執行程式",
+          }[String(r.data.codeExecution) as "true" | "false" | "null"];
+          setMsg({ ok: true, text: `測試通過，已儲存。之後的評分都會用這個模型${note}` });
         });
       }}
     >

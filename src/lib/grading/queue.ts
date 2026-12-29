@@ -6,7 +6,8 @@ import { serverEnv } from "@/lib/env";
 import { classifyFileName } from "@/lib/files";
 import { xpForScore, type Competency } from "@/lib/rpg";
 import { getGradingModel } from "@/lib/platform-settings";
-import { gradeWithGemini, TransientGradingError, type GradingFile } from "./gemini";
+import { buildHarness, judge, pickSource, readExecutions, type CodeTestCase, type CodeTestMode, type CodeTestResult } from "./code-test";
+import { gradeWithGemini, RejectedRequestError, runInSandbox, TransientGradingError, type GradingFile } from "./gemini";
 
 import { STORAGE_BUCKET_PUBLIC } from "@/lib/storage-bucket";
 
@@ -16,6 +17,11 @@ export const STORAGE_BUCKET = STORAGE_BUCKET_PUBLIC;
 const WORKER_BUDGET_MS = 230_000;
 /** 遇到 429 / 暫時性錯誤時的等待時間（指數退避，SPEC 3.3） */
 const BACKOFF_MS = [2_000, 5_000, 12_000, 25_000];
+
+/** 執行測試後還要再呼叫一次 Gemini；開始得太晚會超過 300 秒，留給下一次處理 */
+const CODE_TEST_BUDGET_MS = 170_000;
+/** 執行呼叫逾時或核對不符，最多試幾次（SPEC 3.6） */
+const CODE_TEST_ATTEMPTS = 2;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -27,14 +33,86 @@ type SubmissionRow = {
   text_content: string;
   auto_retry_count: number;
   files_deleted: boolean;
+  code_test_status: "verified" | "unverified" | null;
+  code_test_attempts: number;
+  code_test_weight: number | null;
 };
 
-async function gradeOne(sub: SubmissionRow) {
+/** 這次函式剩餘的時間不夠：不必退避，直接放回佇列 */
+class OutOfTimeError extends TransientGradingError {}
+
+type CodeTestSettings = { code_test_mode: CodeTestMode; code_test_weight: number; code_tests: CodeTestCase[] };
+type CodeTest = { weight: number; results: CodeTestResult[] };
+
+/**
+ * 執行程式測試（SPEC 3.6），結果核對完就存下來，之後的重試不會再執行一次。
+ * 回傳 null 代表未經執行驗證，改由 AI 讀程式碼評分。
+ */
+async function runCodeTests(sub: SubmissionRow, settings: CodeTestSettings, files: GradingFile[], model: string, started: number): Promise<CodeTest | null> {
+  const db = createAdminClient();
+  if (sub.code_test_status === "unverified") return null;
+  if (sub.code_test_status === "verified") {
+    const { data, error } = await db.from("submission_test_results").select("results").eq("submission_id", sub.id).single();
+    if (error) throw new TransientGradingError(`讀取測試結果失敗：${error.message}`);
+    return { weight: sub.code_test_weight ?? settings.code_test_weight, results: data.results as CodeTestResult[] };
+  }
+
+  // 同時更新手上這一份：這次函式內重試時會直接沿用
+  const save = async (patch: Partial<SubmissionRow> & Record<string, unknown>) => {
+    const { error } = await db.from("submissions").update(patch).eq("id", sub.id).eq("status", "GRADING");
+    if (error) throw new TransientGradingError(`寫入測試結果失敗：${error.message}`);
+    Object.assign(sub, patch);
+  };
+  const unverified = async (reason: string) => {
+    await save({ code_test_status: "unverified", code_test_note: reason });
+    return null;
+  };
+
+  const picked = pickSource(files);
+  if (!picked.ok) return unverified(picked.reason);
+  const { code_test_mode: mode, code_tests: cases, code_test_weight: weight } = settings;
+  if (!cases.length) return unverified("任務沒有設定測試案例");
+
+  for (;;) {
+    if (Date.now() - started > CODE_TEST_BUDGET_MS) throw new OutOfTimeError("剩餘時間不夠執行測試，稍後再處理");
+    const nonce = `R${crypto.randomUUID().replaceAll("-", "")}:`;
+    const harness = buildHarness(picked.source, mode, cases.map((c) => c.input), nonce);
+    let reason: string;
+    try {
+      const run = readExecutions(await runInSandbox(model, harness), harness, nonce, cases.length);
+      if (run.ok) {
+        const results = judge(mode, cases, run.outcomes);
+        const { error } = await db.from("submission_test_results").upsert({ submission_id: sub.id, course_id: sub.course_id, results });
+        if (error) throw new TransientGradingError(`寫入測試結果失敗：${error.message}`);
+        await save({
+          code_test_status: "verified",
+          code_test_note: null,
+          code_test_passed: results.filter((r) => r.passed).length,
+          code_test_total: results.length,
+          code_test_weight: weight,
+        });
+        return { weight, results };
+      }
+      reason = run.reason;
+    } catch (err) {
+      if (err instanceof RejectedRequestError) return unverified("目前的評分模型無法執行程式");
+      if (!(err instanceof TransientGradingError && err.timedOut)) throw err;
+      reason = "執行測試逾時";
+    }
+    const attempts = sub.code_test_attempts + 1;
+    console.warn("[grading] code test not verified", sub.id, reason, attempts);
+    await save({ code_test_attempts: attempts });
+    if (attempts >= CODE_TEST_ATTEMPTS) return unverified(reason);
+  }
+}
+
+/** started：這次函式開始的時間，用來判斷剩餘時間 */
+async function gradeOne(sub: SubmissionRow, started: number) {
   const db = createAdminClient();
   const [{ data: assignment }, { data: course }, { data: files }] = await Promise.all([
     db
       .from("assignments")
-      .select("title, description, rubric, max_score, competencies, xp_reward")
+      .select("title, description, rubric, max_score, competencies, xp_reward, code_test_enabled, code_test_mode, code_test_weight, code_tests")
       .eq("id", sub.assignment_id)
       .single(),
     db.from("courses").select("mentor_persona").eq("id", sub.course_id).single(),
@@ -67,8 +145,10 @@ async function gradeOne(sub: SubmissionRow) {
   } catch (err) {
     throw new TransientGradingError(err instanceof Error ? err.message : String(err));
   }
+  const codeTest = assignment.code_test_enabled ? await runCodeTests(sub, assignment as CodeTestSettings, gradingFiles, model, started) : null;
   const result = await gradeWithGemini({
     model,
+    codeTest: codeTest ?? undefined,
     assignment: {
       title: assignment.title,
       description: assignment.description,
@@ -87,6 +167,7 @@ async function gradeOne(sub: SubmissionRow) {
     .update({
       status: "GRADED",
       ai_score: result.score,
+      quality_score: result.quality,
       ai_reasoning: result.reasoning,
       ai_feedback: result.feedback,
       mentor_comment: result.mentorComment,
@@ -127,12 +208,12 @@ export async function processQueue(): Promise<void> {
     let attempt = 0;
     for (;;) {
       try {
-        await gradeOne(sub);
+        await gradeOne(sub, started);
         break;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         if (err instanceof TransientGradingError) {
-          const wait = BACKOFF_MS[attempt++];
+          const wait = err instanceof OutOfTimeError ? undefined : BACKOFF_MS[attempt++];
           if (wait !== undefined && Date.now() - started + wait < WORKER_BUDGET_MS) {
             await sleep(wait);
             continue;

@@ -105,24 +105,6 @@ export function verifyFileContent(kind: FileKind, mimeType: string, head: Uint8A
   return { ok: true, kind, mimeType };
 }
 
-/** Jupyter Notebook：移除內嵌圖片 Base64 輸出，保留程式碼與文字（沿用原專案） */
-export function sanitizeIpynb(raw: string): string {
-  try {
-    const nb = JSON.parse(raw) as { cells?: { outputs?: { data?: Record<string, unknown> }[] }[] };
-    for (const cell of nb.cells ?? []) {
-      for (const out of cell.outputs ?? []) {
-        if (!out.data) continue;
-        for (const mime of Object.keys(out.data)) {
-          if (mime.startsWith("image/")) out.data[mime] = "[已略過內嵌圖片]";
-        }
-      }
-    }
-    return JSON.stringify(nb, null, 2);
-  } catch {
-    return raw;
-  }
-}
-
 /** 儲存用的安全檔名：Supabase Storage 的路徑不接受中文，只留英數字；原始檔名另存在資料庫 */
 export function safeStorageName(name: string, index: number): string {
   const ext = extensionOf(name);
