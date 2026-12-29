@@ -2,8 +2,10 @@
 
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { DEFAULT_CODE_TEST_WEIGHT } from "@/lib/grading/code-test";
 import { MarkdownInput } from "@/components/markdown-input";
 import { deleteAssignment, saveAssignment, type AssignmentInput } from "@/app/actions/assignments";
+import { CodeTestFields, type CodeTestValue } from "./code-test-fields";
 
 type Initial = Omit<AssignmentInput, "courseId"> & { id: string };
 
@@ -19,6 +21,7 @@ const toFields = (initial: Initial | null) => ({
   questType: initial?.questType ?? "main",
   isActive: initial?.isActive ?? true,
   discussionEnabled: initial?.discussionEnabled ?? true,
+  codeTest: (initial?.codeTest ?? { enabled: false, mode: "function", weight: DEFAULT_CODE_TEST_WEIGHT, cases: [] }) as CodeTestValue,
 });
 
 export function AssignmentForm({ courseId, initial }: { courseId: string; initial: Initial | null }) {
@@ -58,6 +61,7 @@ export function AssignmentForm({ courseId, initial }: { courseId: string; initia
           <span className="block text-xs text-ink-soft">不勾選時，任務頁不會顯示評分標準；但 AI 的評分理由仍可能提到其中的內容。</span>
         </span>
       </label>
+      <CodeTestFields value={v.codeTest} onChange={(codeTest) => setV({ ...v, codeTest })} />
       <div>
         <label className="label" htmlFor={`${uid}-competencies`}>培養的能力（每行一項「能力名稱: 權重」，權重 1–10，可省略）</label>
         <textarea id={`${uid}-competencies`} className="input min-h-24 font-mono text-sm" value={v.competencies} onChange={set("competencies")} placeholder={"邏輯思考: 3\n創意表達: 2\n溝通合作"} />

@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { CodeTestCase, CodeTestMode } from "@/lib/grading/code-test";
 import type { TrackedSubmission } from "@/lib/grading/tracker";
 import { sortAnnouncements, unreadIds, type Announcement } from "@/lib/announcements";
 import { TALK_PAGE_SIZE, type TalkPost, type TalkReply } from "@/lib/guild-talk";
@@ -33,6 +34,10 @@ export type AssignmentRow = {
   quest_type: "main" | "side";
   is_active: boolean;
   discussion_enabled: boolean;
+  /** 執行程式輔助評分（SPEC 3.6）；測試案例要用 getCodeTests 讀 */
+  code_test_enabled: boolean;
+  code_test_mode: CodeTestMode;
+  code_test_weight: number;
   created_at: string;
 };
 
@@ -53,6 +58,13 @@ export type SubmissionRow = {
   model_used: string | null;
   error_message: string | null;
   files_deleted: boolean;
+  /** null：任務沒有開啟執行程式輔助評分 */
+  code_test_status: "verified" | "unverified" | null;
+  code_test_note: string | null;
+  code_test_passed: number | null;
+  code_test_total: number | null;
+  code_test_weight: number | null;
+  quality_score: number | null;
   teacher_score: number | null;
   teacher_comment: string;
   teacher_graded_at: string | null;
@@ -61,7 +73,7 @@ export type SubmissionRow = {
 };
 
 export const SUBMISSION_COLUMNS =
-  "id, assignment_id, course_id, user_id, attempt_number, text_content, status, ai_score, ai_reasoning, ai_feedback, competency_results, mentor_comment, xp_earned, model_used, error_message, files_deleted, teacher_score, teacher_comment, teacher_graded_at, submitted_at, graded_at";
+  "id, assignment_id, course_id, user_id, attempt_number, text_content, status, ai_score, ai_reasoning, ai_feedback, competency_results, mentor_comment, xp_earned, model_used, error_message, files_deleted, code_test_status, code_test_note, code_test_passed, code_test_total, code_test_weight, quality_score, teacher_score, teacher_comment, teacher_graded_at, submitted_at, graded_at";
 
 export function toRpgAssignment(a: Pick<AssignmentRow, "id" | "max_score" | "xp_reward" | "is_active" | "competencies">): RpgAssignment {
   return {
@@ -113,7 +125,7 @@ export const getAssignments = cache(async (courseId: string): Promise<Assignment
   const supabase = await createClient();
   const { data } = await supabase
     .from("assignments")
-    .select("id, course_id, type, title, description, rubric_visible, max_score, competencies, xp_reward, difficulty, quest_type, is_active, discussion_enabled, created_at")
+    .select("id, course_id, type, title, description, rubric_visible, max_score, competencies, xp_reward, difficulty, quest_type, is_active, discussion_enabled, code_test_enabled, code_test_mode, code_test_weight, created_at")
     .eq("course_id", courseId)
     .order("quest_type")
     .order("created_at");
@@ -126,6 +138,14 @@ export async function getRubric(assignmentId: string): Promise<string | null> {
   const { data, error } = await supabase.rpc("assignment_rubric", { p_assignment_id: assignmentId });
   if (error) throw new Error(`讀取評分標準失敗：${error.message}`);
   return data as string | null;
+}
+
+/** 任務的測試案例；只有課程教師讀得到，其他人讀到的是空的 */
+export async function getCodeTests(assignmentId: string): Promise<CodeTestCase[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("assignment_code_tests", { p_assignment_id: assignmentId });
+  if (error) throw new Error(`讀取測試案例失敗：${error.message}`);
+  return (data ?? []) as CodeTestCase[];
 }
 
 /** 課程公告（置頂在前）與我還沒看過的公告編號 */

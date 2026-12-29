@@ -3,6 +3,8 @@ import { countedAttempts } from "@/lib/rpg";
 import { formatBytes } from "@/lib/files";
 import { effectiveScore } from "@/lib/score";
 import { StatusChip } from "@/components/status-chip";
+import { CodeTestSummary } from "@/components/code-test-summary";
+import type { CodeTestResult } from "@/lib/grading/code-test";
 import { AnswerText } from "@/components/answer-text";
 import { Markdown } from "@/components/markdown";
 import { FileLink } from "@/components/file-link";
@@ -15,12 +17,15 @@ export function AttemptList({
   maxScore,
   isTeacher,
   title = "冒險紀錄",
+  testResults,
 }: {
   submissions: SubmissionRow[];
   files: FileRow[];
   maxScore: number;
   isTeacher: boolean;
   title?: string;
+  /** 逐案例的測試結果，以繳交編號為鍵；只在教師頁提供 */
+  testResults?: Record<string, CodeTestResult[]>;
 }) {
   if (submissions.length === 0) return null;
   // 與 RPG 計分同一套規則：最高分，同分取較晚
@@ -55,6 +60,7 @@ export function AttemptList({
                       {s.teacher_comment && <Markdown text={s.teacher_comment} className="mt-1" />}
                     </div>
                   )}
+                  <CodeTestSummary submission={s} results={testResults?.[s.id]} />
                   {s.mentor_comment && (
                     <blockquote className="flex gap-2 rounded-xl bg-accent-soft/60 p-3 text-sm leading-relaxed">
                       <span aria-hidden>🧙</span>
