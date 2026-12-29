@@ -2,6 +2,8 @@
 
 /* 2D 介面主題：羊皮紙與木頭色調的冒險公會風。亮色為白天，暗色為夜晚。 */
 :root {
+  /* 任務與公會的側邊面板；要和 lib/island/panel.ts 的 panelWidth 一致 */
+  --panel-width: clamp(30rem, 45vw, 44rem);
   --bg: #f6efe2;
   --bg-deep: #ebe0cb;
   --surface: #fffaf1;

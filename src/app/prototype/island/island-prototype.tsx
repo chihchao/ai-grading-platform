@@ -4,6 +4,8 @@ import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { AnnouncementList, type AnnouncementItem } from "@/components/announcement-list";
 import { GradingProvider, useGrading, type GradingApi } from "@/components/grading-provider";
+import { SidePanel } from "@/app/courses/[courseId]/(student)/side-panel";
+import { usePanelWide } from "@/lib/island/panel";
 import { GUILD, STATUS_TEXT, type IslandQuest, type QuestStatus } from "@/lib/island/layout";
 import type { CrystalResult } from "@/lib/crystal";
 import { levelInfo, xpForLevel } from "@/lib/rpg";
@@ -18,6 +20,7 @@ const TITLES = [
   "函式觀念測驗", "課堂筆記整理", "除錯挑戰", "網頁設計實作", "演算法測驗",
   "同儕回饋", "名詞解釋小考", "期末專題報告", "期末總複習", "學習歷程反思",
 ];
+const FAKE_TEXT = "請選一個生活中的問題，說明你如何蒐集資料、整理想法並提出解決方案。內容要包含問題背景、分析過程與結論，並舉出至少兩個例子支持你的看法。".repeat(6);
 const STATUSES = Object.keys(STATUS_TEXT) as QuestStatus[];
 const LEVELS = [1, 3, 5, 8, 12, 16];
 
@@ -110,15 +113,18 @@ function Prototype() {
   const leave = useCallback(() => setOpenId(null), []);
   const readAll = useCallback(async () => setUnread(0), []);
   const guild = useMemo(() => ({ unread }), [unread]);
+  const covered = usePanelWide() && openId !== null && !infusion;
   const open = quests.find((q) => q.id === openId);
 
   return (
-    <main className="fixed inset-0 overflow-hidden">
+    <main>
+      <div className="fixed inset-0 overflow-hidden" inert={covered}>
       <IslandScene
         courseId="prototype"
         quests={quests}
         email={`student${student}@example.com`}
         level={level}
+        panelOpen={openId !== null}
         time={night ? "night" : "day"}
         celebration={celebration}
         infusion={infusion}
@@ -201,32 +207,23 @@ function Prototype() {
         </div>
       </details>
 
+      </div>
       {openId === GUILD.id && (
-        <aside className="card absolute inset-x-3 bottom-3 z-30 p-5 sm:inset-x-auto sm:right-3 sm:w-80">
-          <div className="flex items-start gap-2">
-            <h2 className="heading min-w-0 flex-1 text-xl">冒險者公會</h2>
-            <button type="button" className="btn-ghost px-2 py-1" aria-label="關閉" onClick={leave}>
-              ✕
-            </button>
-          </div>
-          <div className="mt-3 max-h-[60dvh] overflow-y-auto">
-            <AnnouncementList items={fakeAnnouncements(unread)} onRead={readAll} />
-          </div>
-        </aside>
+        <SidePanel label="冒險者公會" onClose={leave}>
+          <h2 className="heading mb-3 text-xl">冒險者公會</h2>
+          <AnnouncementList items={fakeAnnouncements(unread)} onRead={readAll} />
+        </SidePanel>
       )}
       {open && (
-        <aside className="card absolute inset-x-3 bottom-3 z-30 p-5 sm:inset-x-auto sm:right-3 sm:w-80">
-          <div className="flex items-start gap-2">
-            <h2 className="heading min-w-0 flex-1 text-xl">{open.title}</h2>
-            <button type="button" className="btn-ghost px-2 py-1" aria-label="關閉" onClick={leave}>
-              ✕
-            </button>
-          </div>
-          <p className="mt-1 text-sm text-ink-soft">
-            {open.line === "main" ? "主線" : "支線"}・{open.kind === "upload" ? "上傳作業" : "測驗"}・{STATUS_TEXT[open.status]}
-          </p>
-          <p className="mt-3 text-sm">這裡之後會放任務說明與繳交表單。</p>
-        </aside>
+        <SidePanel label="任務內容" onClose={leave}>
+          <section className="card p-6">
+            <h2 className="heading text-3xl">{open.title}</h2>
+            <p className="mt-1 text-sm text-ink-soft">
+              {open.line === "main" ? "主線" : "支線"}・{open.kind === "upload" ? "上傳作業" : "測驗"}・{STATUS_TEXT[open.status]}
+            </p>
+            <p className="mt-4 text-[15px] leading-relaxed">{FAKE_TEXT}</p>
+          </section>
+        </SidePanel>
       )}
     </main>
   );

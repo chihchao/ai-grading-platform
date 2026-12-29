@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { GUILD, STATUS_TEXT, islandRadius, questSpots, type IslandQuest, type Place, type QuestSpot } from "@/lib/island/layout";
+import { panelWidth } from "@/lib/island/panel";
 import { courseShape, type IslandShape } from "@/lib/island/shape";
 import { IslandWorld, type Direction } from "@/lib/island/world";
 import { Avatar, carryHeight } from "./avatar";
@@ -17,8 +18,8 @@ import { useStill } from "./scene-host";
 import { SKY, type TimeOfDay } from "./palette";
 
 const FOV = 42;
-/** 側邊面板在寬螢幕上占用的寬度（side-panel.tsx 的 30rem 加上右邊距） */
-const PANEL_WIDTH = 492;
+/** 側邊面板與畫面右緣的距離 */
+const PANEL_GAP = 12;
 
 const KEYS: Record<string, Direction> = {
   w: "up", arrowup: "up", s: "down", arrowdown: "down",
@@ -42,7 +43,7 @@ function Director({ world, places, shape, labels, panelOpen }: { world: IslandWo
     // 面板打開時把畫面中心移到沒被遮住的地方（寬螢幕往左、手機往上）
     const wide = size.width >= 640;
     const k = Math.min(1, dt * 6);
-    shift.current.x += ((panelOpen && wide ? PANEL_WIDTH / 2 : 0) - shift.current.x) * k;
+    shift.current.x += ((panelOpen && wide ? (panelWidth(size.width) + PANEL_GAP) / 2 : 0) - shift.current.x) * k;
     shift.current.y += ((panelOpen && !wide && !world.infusing ? size.height * 0.33 : 0) - shift.current.y) * k;
     (camera as THREE.PerspectiveCamera).setViewOffset(size.width, size.height, shift.current.x, shift.current.y, size.width, size.height);
     const c = world.camera;
@@ -214,13 +215,13 @@ export default function IslandScene({ courseId, quests, email, level, time, pane
 
   // 鍵盤移動
   useEffect(() => {
-    // 打字時不移動；在面板裡時方向鍵留給捲動，WASD 仍可移動
+    // 島嶼被放大的面板蓋住時不移動；打字時不移動；在面板裡時方向鍵留給捲動，WASD 仍可移動
     const reserved = (e: KeyboardEvent) =>
       e.target instanceof HTMLElement &&
       e.target.closest(e.key.startsWith("Arrow") ? "input, textarea, select, dialog, [data-panel]" : "input, textarea, select, dialog");
     const down = (e: KeyboardEvent) => {
       const dir = KEYS[e.key.toLowerCase()];
-      if (!dir || reserved(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!dir || stage.current?.closest("[inert]") || reserved(e) || e.metaKey || e.ctrlKey || e.altKey) return;
       world.setKey(dir, true);
       e.preventDefault();
     };

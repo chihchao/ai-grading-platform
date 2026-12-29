@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { GUILD, type IslandQuest } from "@/lib/island/layout";
 import { useGrading } from "@/components/grading-provider";
 import { SceneBoundary, useNight, useSceneKey, useSupports3d } from "@/components/island/scene-host";
+import { usePanelWide } from "@/lib/island/panel";
 import { rememberView, type CourseViewMode } from "@/lib/island/view";
 
 const IslandScene = dynamic(() => import("@/components/island/island-scene"), {
@@ -57,6 +58,8 @@ export function CourseView({
   const base = `/courses/${courseId}`;
   const guildOpen = pathname === `${base}/guild` || pathname.startsWith(`${base}/guild/`);
   const panelOpen = guildOpen || pathname.startsWith(`${base}/quests/`);
+  // 面板放大時島嶼被完全蓋住，不該再點到或走動
+  const covered = usePanelWide() && panelOpen && !infusion;
   const inPanel = useRef(false);
   useEffect(() => {
     inPanel.current = panelOpen;
@@ -103,7 +106,7 @@ export function CourseView({
 
   const menu = menus.find((m) => m.id === menuId);
   return (
-    <div className="fixed inset-0 overflow-hidden">
+    <div className="fixed inset-0 overflow-hidden" inert={covered}>
       <SceneBoundary onFail={() => setFailed(true)}>
         <IslandScene
           key={sceneKey}
@@ -124,7 +127,7 @@ export function CourseView({
 
       <div className="pointer-events-none absolute inset-3 top-18 z-20 flex flex-col items-start gap-3">
         {/* 選單排在資訊卡右側；面板打開時讓出右邊的位置，放不下就先收起 */}
-        <div className={`flex w-full items-start gap-2 sm:gap-3 ${panelOpen ? "lg:pr-[31rem]" : ""}`}>
+        <div className={`flex w-full items-start gap-2 sm:gap-3 ${panelOpen ? "lg:pr-[calc(var(--panel-width)+1rem)]" : ""}`}>
           <div className="card pointer-events-auto w-52 shrink-0 px-4 py-2.5 sm:w-64">{status}</div>
           <nav aria-label="島嶼選單" className={`flex min-w-0 flex-1 flex-wrap gap-x-1.5 gap-y-2.5 *:pointer-events-auto sm:gap-x-2 ${panelOpen ? "max-lg:hidden" : ""}`}>
             <button type="button" aria-expanded={guildOpen} className={`btn-ghost px-3 py-1.5 max-sm:px-2 max-sm:py-1 max-sm:text-xs ${guildOpen ? "border-accent" : ""}`} onClick={() => openPlace(GUILD.id)}>
@@ -158,7 +161,7 @@ export function CourseView({
           <section
             aria-label={menu.label}
             data-panel
-            className="board pointer-events-auto mb-3 min-h-0 w-full max-w-sm overflow-y-auto overscroll-contain p-3 pb-5"
+            className="board pointer-events-auto mb-3 min-h-0 w-full max-w-[30rem] overflow-y-auto overscroll-contain p-3 pb-5"
             onClick={(e) => {
               if (e.target instanceof HTMLElement && e.target.closest("a")) setMenuId(null);
             }}
