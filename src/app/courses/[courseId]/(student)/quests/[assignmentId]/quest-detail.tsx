@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
 import { getCourseContext } from "@/lib/auth";
-import { getAssignments, getMySubmissions, getTalkCount, gradingSubmissions } from "@/lib/data";
+import { getAssignments, getMySubmissions, getRubric, getTalkCount, gradingSubmissions } from "@/lib/data";
 import { talkHref } from "@/lib/guild-talk";
 import { recoverAndKick } from "@/lib/grading/queue";
 import { createClient } from "@/lib/supabase/server";
 import { TrackGrading } from "@/components/grading-provider";
+import { Markdown } from "@/components/markdown";
 import { PanelLink } from "../../panel-link";
 import { SubmitForm } from "./submit-form";
 import { AttemptList } from "./attempt-list";
@@ -17,6 +18,7 @@ export async function QuestDetail({ params }: { params: Promise<{ courseId: stri
   const assignment = (await getAssignments(courseId)).find((a) => a.id === assignmentId);
   if (!assignment) notFound();
   await recoverAndKick();
+  const rubric = ctx.isTeacher || assignment.rubric_visible ? await getRubric(assignmentId) : null;
 
   const subs = (await getMySubmissions(courseId, ctx.user.id)).filter((s) => s.assignment_id === assignmentId);
   const supabase = await createClient();
@@ -43,12 +45,14 @@ export async function QuestDetail({ params }: { params: Promise<{ courseId: stri
         </div>
         <h1 className="heading mt-3 text-3xl">{assignment.title}</h1>
         {assignment.description && (
-          <div className="mt-4 whitespace-pre-wrap text-[15px] leading-relaxed">{assignment.description}</div>
+          <Markdown text={assignment.description} className="mt-4 text-[15px] leading-relaxed" />
         )}
-        <details className="mt-4 rounded-xl bg-surface-2 p-4">
-          <summary className="cursor-pointer font-medium">評分標準</summary>
-          <div className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{assignment.rubric}</div>
-        </details>
+        {rubric && (
+          <details className="mt-4 rounded-xl bg-surface-2 p-4">
+            <summary className="cursor-pointer font-medium">評分標準{!assignment.rubric_visible && "（只有教師看得到）"}</summary>
+            <Markdown text={rubric} className="mt-2 text-sm leading-relaxed" />
+          </details>
+        )}
         {assignment.competencies.length > 0 && (
           <p className="mt-3 text-sm text-ink-soft">
             培養能力：{assignment.competencies.map((c) => `${c.name}（×${c.weight}）`).join("、")}

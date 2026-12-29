@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { clearTeacherScore, setTeacherScore } from "@/app/actions/submissions";
+import { MarkdownInput } from "./markdown-input";
 import { ActionButton } from "./action-button";
 
 /** 教師手動改分：教師分數取代 AI 分數計入成績，AI 原分數保留（SPEC 3.5） */
@@ -56,12 +57,7 @@ export function TeacherScoreForm({
           onChange={(e) => setScore(e.target.value)}
         />
       </div>
-      <div>
-        <label className="label" htmlFor="teacher-comment">
-          說明（選填，學生看得到）
-        </label>
-        <textarea id="teacher-comment" className="input min-h-20" maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)} />
-      </div>
+      <MarkdownInput id="teacher-comment" label="說明（選填，學生看得到）" className="min-h-20" maxLength={2000} value={comment} onChange={setComment} />
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn-primary" disabled={pending}>
           {pending ? "儲存中…" : "儲存分數"}

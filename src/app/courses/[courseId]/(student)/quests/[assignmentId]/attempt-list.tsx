@@ -3,6 +3,8 @@ import { countedAttempts } from "@/lib/rpg";
 import { formatBytes } from "@/lib/files";
 import { effectiveScore } from "@/lib/score";
 import { StatusChip } from "@/components/status-chip";
+import { AnswerText } from "@/components/answer-text";
+import { Markdown } from "@/components/markdown";
 import { FileLink } from "@/components/file-link";
 
 type FileRow = { submission_id: string; storage_path: string; original_name: string; size_bytes: number };
@@ -50,20 +52,25 @@ export function AttemptList({
                       <p className="font-medium">
                         ✏️ 教師改分{s.ai_score !== null && <span className="font-normal text-ink-soft">（AI 原評 {Number(s.ai_score)} 分）</span>}
                       </p>
-                      {s.teacher_comment && <p className="mt-1 whitespace-pre-wrap">{s.teacher_comment}</p>}
+                      {s.teacher_comment && <Markdown text={s.teacher_comment} className="mt-1" />}
                     </div>
                   )}
-                  {s.mentor_comment && <blockquote className="rounded-xl bg-accent-soft/60 p-3 text-sm leading-relaxed">🧙 {s.mentor_comment}</blockquote>}
+                  {s.mentor_comment && (
+                    <blockquote className="flex gap-2 rounded-xl bg-accent-soft/60 p-3 text-sm leading-relaxed">
+                      <span aria-hidden>🧙</span>
+                      <Markdown text={s.mentor_comment} className="min-w-0 flex-1" />
+                    </blockquote>
+                  )}
                   {s.ai_feedback && (
                     <div>
                       <h3 className="font-medium">回饋與建議</h3>
-                      <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{s.ai_feedback}</p>
+                      <Markdown text={s.ai_feedback} className="mt-1 text-sm leading-relaxed" />
                     </div>
                   )}
                   {s.ai_reasoning && (
                     <details className="rounded-xl bg-surface-2 p-3">
                       <summary className="cursor-pointer text-sm font-medium">評分理由</summary>
-                      <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{s.ai_reasoning}</p>
+                      <Markdown text={s.ai_reasoning} className="mt-2 text-sm leading-relaxed" />
                     </details>
                   )}
                   {s.competency_results.length > 0 && (
@@ -74,7 +81,7 @@ export function AttemptList({
                             <span className="font-medium">{c.name}</span>
                             <span className="tabular-nums text-info">{c.rating}</span>
                           </div>
-                          {c.comment && <p className="mt-1 text-ink-soft">{c.comment}</p>}
+                          {c.comment && <Markdown text={c.comment} className="mt-1 text-ink-soft" />}
                         </li>
                       ))}
                     </ul>
@@ -96,9 +103,7 @@ export function AttemptList({
               {(s.text_content || myFiles.length > 0) && (
                 <details className="mt-3">
                   <summary className="cursor-pointer text-sm text-ink-soft">繳交的內容</summary>
-                  {s.text_content && (
-                    <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-xl bg-surface-2 p-3 text-xs">{s.text_content}</pre>
-                  )}
+                  {s.text_content && <AnswerText text={s.text_content} />}
                   {myFiles.length > 0 && (
                     <ul className="mt-2 space-y-1 text-sm">
                       {myFiles.map((f) => (

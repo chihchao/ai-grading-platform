@@ -3,6 +3,7 @@
 import { effectiveScore } from "@/lib/score";
 import { useLayoutEffect, useRef } from "react";
 import { isWorthCelebrating, type TrackedItem } from "@/lib/grading/tracker";
+import { Markdown } from "./markdown";
 import { CrystalChart } from "./crystal-chart";
 import { ConfettiRain } from "./confetti-rain";
 
@@ -107,7 +108,10 @@ export function ResultDialog({
               </div>
             )}
             {sub.mentor_comment && (
-              <blockquote className="card mt-5 p-3 text-left text-sm leading-relaxed">🧙 {sub.mentor_comment}</blockquote>
+              <blockquote className="card mt-5 flex gap-2 p-3 text-left text-sm leading-relaxed">
+                <span aria-hidden>🧙</span>
+                <Markdown text={sub.mentor_comment} className="min-w-0 flex-1" />
+              </blockquote>
             )}
           </>
         )}

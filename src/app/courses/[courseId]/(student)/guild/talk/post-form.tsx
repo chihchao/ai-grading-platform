@@ -2,6 +2,7 @@
 
 import { useId, useState, useTransition } from "react";
 import type { ActionResult } from "@/app/actions/result";
+import { MarkdownInput } from "@/components/markdown-input";
 import { createTalkPost, type TalkPostInput } from "@/app/actions/guild-talk";
 import { usePanelReplace } from "../../panel-link";
 
@@ -44,10 +45,7 @@ export function PostFields({
         <label className="label" htmlFor={`${uid}-title`}>標題</label>
         <input id={`${uid}-title`} className="input" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} maxLength={200} required />
       </div>
-      <div>
-        <label className="label" htmlFor={`${uid}-body`}>內容（可留空；網址會自動變成連結）</label>
-        <textarea id={`${uid}-body`} className="input min-h-36" value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} maxLength={20000} />
-      </div>
+      <MarkdownInput id={`${uid}-body`} label="內容（可留空；網址會自動變成連結）" className="min-h-36" value={v.body} onChange={(body) => setV({ ...v, body })} maxLength={20000} />
       <div>
         <label className="label" htmlFor={`${uid}-quest`}>相關任務</label>
         <select id={`${uid}-quest`} className="input" value={v.assignmentId} onChange={(e) => setV({ ...v, assignmentId: e.target.value })}>

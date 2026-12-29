@@ -24,7 +24,8 @@ export type AssignmentRow = {
   type: "upload" | "quiz";
   title: string;
   description: string;
-  rubric: string;
+  /** 評分標準是否給學生看；內容要用 getRubric 讀 */
+  rubric_visible: boolean;
   max_score: number;
   competencies: Competency[];
   xp_reward: number;
@@ -112,12 +113,20 @@ export const getAssignments = cache(async (courseId: string): Promise<Assignment
   const supabase = await createClient();
   const { data } = await supabase
     .from("assignments")
-    .select("id, course_id, type, title, description, rubric, max_score, competencies, xp_reward, difficulty, quest_type, is_active, discussion_enabled, created_at")
+    .select("id, course_id, type, title, description, rubric_visible, max_score, competencies, xp_reward, difficulty, quest_type, is_active, discussion_enabled, created_at")
     .eq("course_id", courseId)
     .order("quest_type")
     .order("created_at");
   return (data ?? []) as AssignmentRow[];
 });
+
+/** 任務的評分標準；沒有公開時，學生讀到的是 null（由資料庫函式判斷） */
+export async function getRubric(assignmentId: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("assignment_rubric", { p_assignment_id: assignmentId });
+  if (error) throw new Error(`讀取評分標準失敗：${error.message}`);
+  return data as string | null;
+}
 
 /** 課程公告（置頂在前）與我還沒看過的公告編號 */
 export const getAnnouncements = cache(async (courseId: string, userId: string): Promise<{ items: Announcement[]; unread: string[] }> => {

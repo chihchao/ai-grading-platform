@@ -2,6 +2,7 @@
 
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { MarkdownInput } from "@/components/markdown-input";
 import { deleteAnnouncement, saveAnnouncement, type AnnouncementInput } from "@/app/actions/announcements";
 import type { ActionResult } from "@/app/actions/result";
 
@@ -38,10 +39,7 @@ export function AnnouncementForm({ courseId, assignments, initial }: { courseId:
         <label className="label" htmlFor={`${uid}-title`}>公告標題</label>
         <input id={`${uid}-title`} className="input" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} maxLength={200} required />
       </div>
-      <div>
-        <label className="label" htmlFor={`${uid}-body`}>內容（可留空；網址會自動變成連結）</label>
-        <textarea id={`${uid}-body`} className="input min-h-40" value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} maxLength={20000} />
-      </div>
+      <MarkdownInput id={`${uid}-body`} label="內容（可留空；網址會自動變成連結）" className="min-h-40" value={v.body} onChange={(body) => setV({ ...v, body })} maxLength={20000} />
       <div>
         <label className="label" htmlFor={`${uid}-assignmentId`}>相關任務</label>
         <select id={`${uid}-assignmentId`} className="input" value={v.assignmentId} onChange={(e) => setV({ ...v, assignmentId: e.target.value })}>

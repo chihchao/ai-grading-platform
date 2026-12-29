@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCourseContext } from "@/lib/auth";
-import { getAssignments } from "@/lib/data";
+import { getAssignments, getRubric } from "@/lib/data";
 import { formatCompetencies } from "@/lib/rpg";
 import { PageLoading } from "@/components/page-loading";
 import { AssignmentForm } from "./assignment-form";
@@ -14,6 +14,7 @@ async function Editor({ params }: { params: Promise<{ courseId: string; assignme
   const isNew = assignmentId === "new";
   const a = isNew ? null : (await getAssignments(courseId)).find((x) => x.id === assignmentId);
   if (!isNew && !a) notFound();
+  const rubric = a ? await getRubric(a.id) : null;
 
   return (
     <div className="space-y-4">
@@ -29,7 +30,8 @@ async function Editor({ params }: { params: Promise<{ courseId: string; assignme
                 id: a.id,
                 title: a.title,
                 description: a.description,
-                rubric: a.rubric,
+                rubric: rubric ?? "",
+                rubricVisible: a.rubric_visible,
                 maxScore: Number(a.max_score),
                 competencies: formatCompetencies(a.competencies),
                 xpReward: a.xp_reward,

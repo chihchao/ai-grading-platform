@@ -1,3 +1,4 @@
+import { markdownToText } from "@/lib/markdown";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -32,7 +33,7 @@ async function AnnouncementsAdmin({ params }: { params: Promise<{ courseId: stri
                   {a.title}
                 </p>
                 <p className="truncate text-xs text-ink-soft">
-                  {new Date(a.created_at).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })} 發布{a.body && ` · ${a.body}`}
+                  {new Date(a.created_at).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })} 發布{a.body && ` · ${markdownToText(a.body)}`}
                 </p>
               </div>
               <Link href={`${base}/${a.id}`} className="btn-ghost px-3 py-1.5">
