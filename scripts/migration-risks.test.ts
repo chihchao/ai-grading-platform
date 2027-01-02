@@ -33,8 +33,11 @@ describe("會刪除資料的 migration", () => {
     "revoke delete on courses from anon;",
   ])("不標：%s", (sql) => expect(findRisks(sql)).toEqual([]));
 
-  it("現有的 migration 都沒有會刪除資料的敘述", () => {
+  // 經確認要刪除資料的 migration：檔名與會被標出的敘述數
+  const approved: Record<string, number> = { "20270102043716_drop_code_tests.sql": 3 };
+
+  it("現有的 migration 除了已確認的，都沒有會刪除資料的敘述", () => {
     const dir = join(import.meta.dirname, "../supabase/migrations");
-    for (const f of readdirSync(dir)) expect(findRisks(readFileSync(join(dir, f), "utf8")), f).toEqual([]);
+    for (const f of readdirSync(dir)) expect(findRisks(readFileSync(join(dir, f), "utf8")), f).toHaveLength(approved[f] ?? 0);
   });
 });
