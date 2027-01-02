@@ -83,7 +83,7 @@ export default function PrivacyPage() {
 
         <Section title="三、AI 評分">
           <p>
-            作業由 Google 的 Gemini API 評分。送出作業後，我們會把任務說明、評分標準、你的作答文字，以及檔案內容與檔名傳給 Google。我們不會另外附上你的姓名、email 或暱稱，但如果作業內容或檔名裡有這些資料，也會一併傳送。如果任務會執行程式，你繳交的 Python 程式會在 Google 提供的隔離環境中執行，執行結果會保存下來，供課程教師查看。
+            作業由 Google 的 Gemini API 評分。送出作業後，我們會把任務說明、評分標準、你的作答文字，以及檔案內容與檔名傳給 Google。我們不會另外附上你的姓名、email 或暱稱，但如果作業內容或檔名裡有這些資料，也會一併傳送。
           </p>
           <p>
             我們使用 Gemini API 的付費服務。依 Google 的條款，付費服務的內容不會用來改善 Google 的產品，但 Google 會在有限期間內保留紀錄，用於偵測違規使用與遵守法令。
