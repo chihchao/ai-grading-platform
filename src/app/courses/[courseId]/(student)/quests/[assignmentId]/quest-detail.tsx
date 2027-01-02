@@ -58,12 +58,6 @@ export async function QuestDetail({ params }: { params: Promise<{ courseId: stri
             培養能力：{assignment.competencies.map((c) => `${c.name}（×${c.weight}）`).join("、")}
           </p>
         )}
-        {assignment.code_test_enabled && (
-          <p className="mt-4 rounded-xl bg-info-soft p-3 text-sm leading-relaxed">
-            🧪 這個任務會實際執行你的程式：請繳交<b>一份 .py 檔</b>（寫在文字框的程式不會執行），
-            {assignment.code_test_mode === "function" ? "函式名稱與參數" : "輸入與輸出的格式"}要和任務說明一致。只能使用 Python 內建與常見的資料分析套件。
-          </p>
-        )}
         {canDiscuss && (
           <PanelLink href={talkHref(courseId, { quest: assignmentId })} className="btn-ghost mt-4 px-3 py-1.5">
             💬 到公會討論這個任務{talkCount > 0 && `（${talkCount}）`}

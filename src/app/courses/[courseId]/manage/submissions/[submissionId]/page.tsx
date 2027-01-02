@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCourseContext } from "@/lib/auth";
 import { getAssignments, SUBMISSION_COLUMNS, type SubmissionRow } from "@/lib/data";
-import type { CodeTestResult } from "@/lib/grading/code-test";
 import { createClient } from "@/lib/supabase/server";
 import { PageLoading } from "@/components/page-loading";
 import { TeacherScoreForm } from "@/components/teacher-score-form";
@@ -17,11 +16,10 @@ async function Detail({ params }: { params: Promise<{ courseId: string; submissi
   const { data } = await supabase.from("submissions").select(SUBMISSION_COLUMNS).eq("id", submissionId).eq("course_id", courseId).maybeSingle();
   const sub = data as SubmissionRow | null;
   if (!sub) notFound();
-  const [assignments, { data: files }, { data: member }, { data: tests }] = await Promise.all([
+  const [assignments, { data: files }, { data: member }] = await Promise.all([
     getAssignments(courseId),
     supabase.from("submission_files").select("submission_id, storage_path, original_name, size_bytes").eq("submission_id", sub.id),
     supabase.from("course_members").select("nickname, profiles(email)").eq("course_id", courseId).eq("user_id", sub.user_id).maybeSingle(),
-    supabase.from("submission_test_results").select("results").eq("submission_id", sub.id).maybeSingle<{ results: CodeTestResult[] }>(),
   ]);
   const assignment = assignments.find((a) => a.id === sub.assignment_id);
   const m = member as unknown as { nickname: string; profiles: { email: string } | null } | null;
@@ -43,7 +41,7 @@ async function Detail({ params }: { params: Promise<{ courseId: string; submissi
         </div>
       </div>
       {filesGone && <p className="rounded-xl bg-surface-2 p-3 text-sm text-ink-soft">原始檔案在評分後已刪除，需要調整成績時請直接改分。</p>}
-      <AttemptList submissions={[sub]} files={files ?? []} maxScore={maxScore} isTeacher title="繳交內容與評分" testResults={tests ? { [sub.id]: tests.results } : undefined} />
+      <AttemptList submissions={[sub]} files={files ?? []} maxScore={maxScore} isTeacher title="繳交內容與評分" />
       {settled && (
         <TeacherScoreForm
           submissionId={sub.id}

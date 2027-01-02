@@ -4,7 +4,6 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { getCourseContext } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { codeTestSchema } from "@/lib/grading/code-test";
 import { parseCompetencies } from "@/lib/rpg";
 import { dbError, fail, ok, type ActionResult } from "./result";
 
@@ -22,7 +21,6 @@ const schema = z.object({
   questType: z.enum(["main", "side"]),
   isActive: z.boolean(),
   discussionEnabled: z.boolean(),
-  codeTest: codeTestSchema,
 });
 
 export type AssignmentInput = z.input<typeof schema>;
@@ -49,10 +47,6 @@ export async function saveAssignment(input: AssignmentInput): Promise<ActionResu
     quest_type: v.questType,
     is_active: v.isActive,
     discussion_enabled: v.discussionEnabled,
-    code_test_enabled: v.codeTest.enabled,
-    code_test_mode: v.codeTest.mode,
-    code_test_weight: v.codeTest.weight,
-    code_tests: v.codeTest.cases,
     updated_at: new Date().toISOString(),
   };
   const supabase = await createClient();

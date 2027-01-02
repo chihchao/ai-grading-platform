@@ -9,17 +9,15 @@ import { createClient } from "@/lib/supabase/server";
 import { StatusChip } from "@/components/status-chip";
 import { PageLoading } from "@/components/page-loading";
 
-type Filters = { assignment?: string; status?: string; tests?: string };
-
 async function SubmissionsAdmin({
   params,
   searchParams,
 }: {
   params: Promise<{ courseId: string }>;
-  searchParams: Promise<Filters>;
+  searchParams: Promise<{ assignment?: string; status?: string }>;
 }) {
   const { courseId } = await params;
-  const { assignment: assignmentFilter, status: statusFilter, tests } = await searchParams;
+  const { assignment: assignmentFilter, status: statusFilter } = await searchParams;
   const ctx = await getCourseContext(courseId);
   if (!ctx?.isTeacher) notFound();
   await recoverAndKick();
@@ -34,8 +32,6 @@ async function SubmissionsAdmin({
     .limit(500);
   if (assignmentFilter) q = q.eq("assignment_id", assignmentFilter);
   if (statusFilter) q = q.eq("status", statusFilter);
-  const unverifiedOnly = tests === "unverified";
-  if (unverifiedOnly) q = q.eq("code_test_status", "unverified");
 
   const [assignments, { data: subs }, { data: members }] = await Promise.all([
     getAssignments(courseId),
@@ -53,7 +49,7 @@ async function SubmissionsAdmin({
   const base = `/courses/${courseId}/manage/submissions`;
   const qs = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
-    const merged = { assignment: assignmentFilter, status: statusFilter, tests: unverifiedOnly ? "unverified" : undefined, ...patch };
+    const merged = { assignment: assignmentFilter, status: statusFilter, ...patch };
     for (const [k, v] of Object.entries(merged)) if (v) p.set(k, v);
     const s = p.toString();
     return s ? `${base}?${s}` : base;
@@ -83,15 +79,6 @@ async function SubmissionsAdmin({
             {label}
           </Link>
         ))}
-        {(unverifiedOnly || assignments.some((a) => a.code_test_enabled)) && (
-          <Link
-            href={qs({ tests: unverifiedOnly ? undefined : "unverified" })}
-            aria-current={unverifiedOnly || undefined}
-            className={`chip py-1 ${unverifiedOnly ? "bg-ink text-bg" : "bg-surface-2 text-ink-soft"}`}
-          >
-            ⚠️ 只看未經執行驗證
-          </Link>
-        )}
       </div>
 
       {rows.length === 0 ? (
@@ -125,10 +112,6 @@ async function SubmissionsAdmin({
                     <td className="px-4 py-2 tabular-nums">{s.attempt_number}</td>
                     <td className="px-4 py-2">
                       <StatusChip status={s.status} />
-                      {s.code_test_status === "unverified" && <div className="mt-1 text-xs text-ink-soft">⚠️ 未經執行驗證</div>}
-                      {s.code_test_status === "verified" && (
-                        <div className="mt-1 text-xs text-ink-soft">測試 {s.code_test_passed} / {s.code_test_total}</div>
-                      )}
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums">
                       {effectiveScore(s) === null ? "—" : `${effectiveScore(s)} / ${Number(a?.max_score ?? 0)}`}
@@ -149,7 +132,7 @@ async function SubmissionsAdmin({
 export default function Page({ params, searchParams }: PageProps<"/courses/[courseId]/manage/submissions">) {
   return (
     <Suspense fallback={<PageLoading />}>
-      <SubmissionsAdmin params={params} searchParams={searchParams as Promise<Filters>} />
+      <SubmissionsAdmin params={params} searchParams={searchParams as Promise<{ assignment?: string; status?: string }>} />
     </Suspense>
   );
 }

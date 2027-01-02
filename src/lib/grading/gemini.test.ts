@@ -28,8 +28,6 @@ const reply = {
     { name: "正確性", comment: "空串列會出錯", maxScore: 40, score: 25 },
     { name: "文件", comment: "說明不足", maxScore: 60, score: 10 },
   ],
-  quality: 80,
-  reasoning: "品質說明",
   feedback: "",
   mentorComment: "",
 };
@@ -64,12 +62,6 @@ describe("各項分數", () => {
     generateContent.mockResolvedValue({ text: JSON.stringify({ ...reply, items: [] }) });
     await expect(gradeWithGemini(input)).rejects.toThrow("各項分數");
   });
-
-  it("有程式測試時仍用通過率與品質分數計算", async () => {
-    const results = [{ input: "f(1)", expected: "1", actual: "1", status: "ok" as const, passed: true }];
-    const result = await gradeWithGemini({ ...input, codeTest: { weight: 70, results } });
-    expect(result).toMatchObject({ score: 94, quality: 80, reasoning: "品質說明" });
-  });
 });
 
 describe("防止提示詞注入", () => {
@@ -84,12 +76,6 @@ describe("防止提示詞注入", () => {
       expect(before).not.toContain(s);
     }
     expect(system).toContain(`<<<學生內容結束 ${id}>>>`);
-  });
-
-  it("平台的測試結果在區塊外", async () => {
-    const results = [{ input: "f(1)", expected: "1", actual: "1", status: "ok" as const, passed: true }];
-    const { id, body } = await send({ ...input, codeTest: { weight: 70, results } });
-    expect(body.split(`<<<學生內容開始 ${id}>>>`)[0]).toContain("【平台執行測試的結果：通過 1 / 1】");
   });
 
   it("每次請求都換新的識別碼", async () => {
