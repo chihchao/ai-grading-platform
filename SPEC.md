@@ -163,7 +163,7 @@
 2026-12-29 曾實作「由 Gemini 執行測試案例、平台計算正確性」的功能，2027-01-02 決定先移除。程式作業與其他上傳型任務一樣，由 AI 依 3.3 閱讀內容評分。
 
 - 完整設計、試驗結果與程式碼保留在 git 紀錄（commit `237f8d5`），之後要恢復時可參考。
-- **資料庫尚未清理**：`assignments` 的 `code_test_*` 與 `code_tests`、`submissions` 的 `code_test_*` 與 `quality_score`、資料表 `submission_test_results`、函式 `assignment_code_tests()` 都還在，但程式不再使用。等這次移除部署完成後，再另開 PR 刪除（會刪掉測試案例與測試結果，合併前須先備份並確認）。
+- 資料庫的相關欄位、資料表與函式由 migration `20270102043716_drop_code_tests.sql` 刪除；之後要恢復功能時，須另寫 migration 重新建立。
 
 ### 3.7 保留筆記本的圖表（已實作）
 

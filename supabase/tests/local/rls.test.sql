@@ -115,20 +115,13 @@ update public.assignments set rubric = '說明清楚、有條理' where id = :'a
 select pg_temp.check(public.assignment_rubric(:'asg_id') = '說明清楚、有條理', '教師仍可以修改評分標準');
 update public.assignments set rubric = '說明清楚' where id = :'asg_id';
 select pg_temp.check((
-  select array_agg(attname::text order by attname) = array['code_tests', 'rubric'] from pg_attribute
+  select array_agg(attname::text order by attname) = array['rubric'] from pg_attribute
   where attrelid = 'public.assignments'::regclass and attnum > 0 and not attisdropped
     and not has_column_privilege('authenticated', attrelid, attnum, 'select')
-), '任務只有評分標準與測試案例不能直接讀（新增欄位要記得授權）');
-select pg_temp.check(not (select code_test_enabled from public.assignments where id = :'asg_id'), '執行程式輔助評分預設關閉');
-update public.assignments set code_test_enabled = true, code_tests = '[{"input":"f(1)","expected":"1"}]' where id = :'asg_id';
-select pg_temp.check(public.assignment_code_tests(:'asg_id') -> 0 ->> 'expected' = '1', '教師可以設定並讀取測試案例');
-select pg_temp.check_fails(format($$update public.assignments set code_tests = (select jsonb_agg(g) from generate_series(1, 11) g) where id = %L$$, :'asg_id'), '測試案例最多 10 個');
+), '任務只有評分標準不能直接讀（新增欄位要記得授權）');
 update public.assignments set rubric_visible = true where id = :'asg_id';
 select pg_temp.act_as(:B1, 'student1@gmail.com');
 select pg_temp.check(public.assignment_rubric(:'asg_id') = '說明清楚', '公開後學生讀得到評分標準');
-select pg_temp.check(public.assignment_code_tests(:'asg_id') is null, '學生讀不到測試案例');
-select pg_temp.check_fails($$select code_tests from public.assignments$$, '學生不能直接讀測試案例欄位');
-select pg_temp.check((select code_test_enabled from public.assignments where id = :'asg_id'), '學生看得到任務會執行程式');
 select pg_temp.check_fails(
   format($$insert into public.submissions (assignment_id, course_id, user_id, attempt_number) values (%L, %L, %L, 1)$$, :'asg_id', :'course_id', :B1),
   '學生不能直接寫入繳交（由伺服器建立）'
@@ -139,15 +132,6 @@ insert into public.submissions (assignment_id, course_id, user_id, attempt_numbe
 values (:'asg_id', :'course_id', :B1, 1, 'GRADED', 60, '學生一的作答'),
        (:'asg_id', :'course_id', :B2, 1, 'GRADED', 90, '學生二的作答');
 select id as b1_sub from public.submissions where user_id = :B1 \gset
-insert into public.submission_test_results (submission_id, course_id, results)
-values (:'b1_sub', :'course_id', '[{"input":"f(1)","expected":"1","actual":"2"}]');
-select pg_temp.act_as(:B1, 'student1@gmail.com');
-select pg_temp.check((select count(*) from public.submission_test_results) = 0, '學生讀不到逐案例的測試結果（自己的也不行）');
-select pg_temp.check_fails(format($$insert into public.submission_test_results values (%L, %L, '[]')$$, :'b1_sub', :'course_id'), '學生不能寫入測試結果');
-select pg_temp.act_as(:A2, 'teacher2@school.edu');
-select pg_temp.check((select count(*) from public.submission_test_results) = 1, '課程教師讀得到逐案例的測試結果');
-select pg_temp.check_fails($$update public.submission_test_results set results = '[]'$$, '教師不能修改測試結果');
-select pg_temp.as_service();
 insert into public.submission_files (submission_id, course_id, user_id, storage_path, original_name, mime_type, size_bytes)
 select id, course_id, user_id, course_id || '/' || user_id || '/' || id || '/1-a.pdf', 'a.pdf', 'application/pdf', 100
 from public.submissions;
@@ -439,8 +423,6 @@ select pg_temp.check_fails($$select * from public.announcements$$, '未登入者
 select pg_temp.check_fails($$select public.mark_announcements_read(gen_random_uuid(), now())$$, '未登入者不能標記已讀');
 select pg_temp.check_fails($$select * from public.guild_talk_posts(gen_random_uuid())$$, '未登入者讀不到交流文章');
 select pg_temp.check_fails($$select public.assignment_rubric(gen_random_uuid())$$, '未登入者讀不到評分標準');
-select pg_temp.check_fails($$select public.assignment_code_tests(gen_random_uuid())$$, '未登入者讀不到測試案例');
-select pg_temp.check_fails($$select * from public.submission_test_results$$, '未登入者讀不到測試結果');
 select pg_temp.check_fails($$select public.guild_create_post(gen_random_uuid(), 'x', '', null)$$, '未登入者不能發文');
 reset role;
 
